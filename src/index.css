@@ -1945,3 +1945,39 @@
     display: none;
   }
 }
+
+/* Meeting bot: state badges carry text + icon; tone only adds color. */
+@layer components {
+  .bot-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0.2rem 0.55rem;
+    color: var(--muted);
+    background: var(--surface);
+    font-size: 0.72rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .bot-badge[data-tone="active"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+  .bot-badge[data-tone="warning"] { color: #a15c00; border-color: color-mix(in srgb, #d98a00 50%, var(--border)); background: color-mix(in srgb, #d98a00 10%, var(--surface)); }
+  .dark .bot-badge[data-tone="warning"] { color: #f2b85b; }
+  .bot-badge[data-tone="success"] { color: var(--success); border-color: color-mix(in srgb, var(--success) 40%, var(--border)); }
+  .bot-badge[data-tone="danger"] { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+  .bot-lobby-hint {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    border: 2px solid color-mix(in srgb, #d98a00 60%, var(--border));
+    border-radius: 8px;
+    padding: 0.75rem 0.9rem;
+    background: color-mix(in srgb, #d98a00 12%, var(--surface));
+    color: var(--text);
+    font-size: 0.95rem;
+    font-weight: 650;
+  }
+  .bot-event { border-left: 2px solid var(--border); padding-left: 0.75rem; }
+}
