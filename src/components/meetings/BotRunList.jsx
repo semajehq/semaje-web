@@ -2,23 +2,51 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Ban, CalendarClock, ChevronDown, ChevronRight, DoorOpen, FileText, PlayCircle, Square, Video } from 'lucide-react'
 import { getMeetingBotRun } from '../../utils/apiClient'
+import { backoffDelay, createPoller } from '../../utils/poller'
 import {
-  DEFAULT_BOT_NAME, PROVIDER_LABELS, announcementsFor, failureText, formatDateTime, runActions, runTitle, stateBadge,
+  DEFAULT_BOT_NAME, PROVIDER_LABELS, announcementsFor, canStillChange, isFatalListError, failureText, formatDateTime, runActions, runTitle, stateBadge,
 } from '../../utils/meetingBot'
 import BotStateBadge from './BotStateBadge'
 
-function RunTimeline({ run, id }) {
+/**
+ * Event timeline. Refetches when the run changes, when the card reports an action attempt
+ * (nonce: stop_requested / stop_failed events do not change state or updated_at), and every
+ * 5 s while the run can still change. Single-flight via the shared poller.
+ */
+function RunTimeline({ run, id, nonce }) {
   const [events, setEvents] = useState(null)
   const [error, setError] = useState('')
+  const runRef = useRef(run)
+  runRef.current = run
+  const pollerRef = useRef(null)
 
-  // Refetch only when the run itself changed, not on every poll.
   useEffect(() => {
     let alive = true
-    getMeetingBotRun(run.id)
-      .then(data => { if (alive) { setEvents(data.events); setError('') } })
-      .catch(nextError => { if (alive) setError(nextError.message) })
-    return () => { alive = false }
-  }, [run.id, run.state, run.updated_at])
+    let fatal = false
+    const poller = createPoller({
+      interval: backoffDelay,
+      tick: async () => {
+        try {
+          const data = await getMeetingBotRun(runRef.current.id)
+          if (alive) { setEvents(data.events); setError('') }
+        } catch (nextError) {
+          // 401/403 (session or access gone) and 404 (run gone) will not fix themselves.
+          if (isFatalListError(nextError) || nextError?.status === 404) fatal = true
+          if (alive) setError(nextError.message)
+          throw nextError
+        }
+      },
+      shouldContinue: () => !fatal && !(typeof document !== 'undefined' && document.hidden) && canStillChange(runRef.current),
+    })
+    pollerRef.current = poller
+    const onVisibility = () => { if (document.hidden) poller.pause(); else poller.poke() }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => { alive = false; poller.stop(); document.removeEventListener('visibilitychange', onVisibility) }
+  }, [run.id])
+
+  useEffect(() => {
+    pollerRef.current?.now()
+  }, [run.id, run.state, run.updated_at, nonce])
 
   return (
     <div id={id} className="mt-3 border-t pt-3" style={{ borderColor: 'var(--border)' }}>
@@ -49,13 +77,14 @@ function RunCard({ run, onStart, onCancel }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [nonce, setNonce] = useState(0)
   const actions = runActions(run)
   const provider = PROVIDER_LABELS[run.provider] || run.provider
   const title = runTitle(run)
 
   const act = async (kind, fn) => {
     setBusy(kind); setError('')
-    try { await fn(run.id) } catch (nextError) { setError(nextError.message) } finally { setBusy('') }
+    try { await fn(run.id) } catch (nextError) { setError(nextError.message) } finally { setBusy(''); setNonce(value => value + 1) }
   }
 
   return (
@@ -121,7 +150,7 @@ function RunCard({ run, onStart, onCancel }) {
         </button>
       </div>
       {error && <p className="mt-2 text-xs" role="alert" style={{ color: 'var(--danger)' }}>{error}</p>}
-      {open && <RunTimeline run={run} id={timelineId} />}
+      {open && <RunTimeline run={run} id={timelineId} nonce={nonce} />}
     </li>
   )
 }
@@ -138,13 +167,23 @@ function useRunAnnouncements(runs) {
   return text
 }
 
-export default function BotRunList({ runs, loaded, error, onStart, onCancel }) {
+export default function BotRunList({ runs, loaded, error, fatal = false, notice = null, onStart, onCancel }) {
   const announcement = useRunAnnouncements(runs)
+  const noticeRef = useRef(null)
+  // A 404 action removes the card holding the focused button: move focus to the notice that explains it.
+  useEffect(() => {
+    if (notice && noticeRef.current && (!document.activeElement || document.activeElement === document.body)) noticeRef.current.focus()
+  }, [notice?.id])
   return (
     <div>
       <div className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</div>
-      {error && <p className="text-xs mb-3" style={{ color: 'var(--danger)' }}>Could not refresh bot runs: {error}</p>}
-      {!loaded && <p className="text-sm muted">Loading bot runs...</p>}
+      <p ref={noticeRef} tabIndex={-1} role="status" className={notice ? 'text-xs mb-3 muted outline-none' : 'sr-only'}>{notice?.text}</p>
+      {error && (
+        <p className="text-xs mb-3" style={{ color: 'var(--danger)' }}>
+          Could not {loaded ? 'refresh' : 'load'} bot runs: {error}{fatal ? '' : '. Trying again.'}
+        </p>
+      )}
+      {!loaded && !error && <p className="text-sm muted">Loading bot runs...</p>}
       {loaded && runs.length === 0 && <p className="text-sm muted">No bot runs yet. Invite the bot to a meeting or add a calendar.</p>}
       {runs.length > 0 && (
         <ul className="grid gap-3">

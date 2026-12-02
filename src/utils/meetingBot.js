@@ -90,6 +90,39 @@ export function shouldPoll(runs, hidden, now = Date.now()) {
   return Array.isArray(runs) && runs.some(run => canStillChange(run, now))
 }
 
+/**
+ * Whether the run list poller keeps going. Until one list request has succeeded, or while
+ * requests are failing, it keeps retrying (the poller backs off); otherwise shouldPoll decides.
+ */
+export function listShouldContinue({ everLoaded, failures, runs, hidden, fatal = false, now = Date.now() }) {
+  if (hidden || fatal) return false
+  if (!everLoaded || failures > 0) return true
+  return shouldPoll(runs, false, now)
+}
+
+/** 401/403 will not fix themselves by retrying: stop polling and show the error. */
+export function isFatalListError(error) {
+  return error?.status === 401 || error?.status === 403
+}
+
+/**
+ * What a failed run action (start/cancel) means for the local list, per the platform routes:
+ * - 502 {error, run}: the stop request was recorded but the bot did not confirm; apply body.run.
+ * - 404: the run is gone; drop the row.
+ * - 409 "Run is already <state>.": our copy is stale; refetch.
+ * Returns { runs, refresh }.
+ */
+export function reconcileActionError(runs, id, error) {
+  const status = error?.status
+  const bodyRun = error?.body?.run
+  if (status === 502 && bodyRun?.id) {
+    return { runs: runs.map(run => (run.id === bodyRun.id ? { ...run, ...bodyRun } : run)), refresh: true }
+  }
+  if (status === 404) return { runs: runs.filter(run => run.id !== id), refresh: true }
+  if (status === 409) return { runs, refresh: true }
+  return { runs, refresh: false }
+}
+
 /** Which buttons a run offers. */
 export function runActions(run) {
   const state = run?.state

@@ -407,7 +407,7 @@ export class ApiError extends Error {
 /** The API answered 503 meeting_bot_not_configured: SEMAJE_MEETING_BOT_URL is unset. */
 export class MeetingBotNotConfiguredError extends ApiError {
   constructor(body) {
-    super('The meeting bot is not set up on this server.', { status: 503, code: 'meeting_bot_not_configured', body })
+    super(body?.message || 'The meeting bot is not set up on this server.', { status: 503, code: 'meeting_bot_not_configured', body })
     this.name = 'MeetingBotNotConfiguredError'
   }
 }
@@ -422,8 +422,11 @@ async function botJson(res) {
   const data = parsed && typeof parsed === 'object' ? parsed : {}
   if (res.ok) return data
   if (res.status === 503 && data.error === 'meeting_bot_not_configured') throw new MeetingBotNotConfiguredError(data)
-  const code = typeof data.error === 'string' ? data.error : undefined
-  const message = data.message || code || `Server error ${res.status}`
+  // The platform sends either a machine code ({error: 'meeting_bot_not_configured'}) or a
+  // sentence ({error: 'Run is already complete.'}). Only snake_case values count as codes.
+  const errorText = typeof data.error === 'string' ? data.error : undefined
+  const code = errorText && /^[a-z][a-z0-9_]*$/.test(errorText) ? errorText : undefined
+  const message = data.message || errorText || `Server error ${res.status}`
   throw new ApiError(message, { status: res.status, code, body: data })
 }
 

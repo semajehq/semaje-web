@@ -1,7 +1,7 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { CalendarDays, Eye, EyeOff, Plus, RefreshCcw, Trash2 } from 'lucide-react'
 import {
-  createCalendarFeed, deleteCalendarFeed, listCalendarFeeds, pollCalendarFeed, updateCalendarFeed,
+  createCalendarFeed, deleteCalendarFeed, isMeetingBotNotConfigured, listCalendarFeeds, pollCalendarFeed, updateCalendarFeed,
 } from '../../utils/apiClient'
 import {
   DEFAULT_BOT_NAME, browserTimeZone, checkIcsUrl, normalizeIcsUrl, relativeTime, timeZoneOptions,
@@ -15,14 +15,18 @@ function upcomingText(count) {
   return count === 1 ? '1 meeting in the next 24 hours' : `${count} meetings in the next 24 hours`
 }
 
-function FeedRow({ feed, onChanged, onRemoved, onRunsChanged }) {
+function FeedRow({ feed, canPoll, onChanged, onRemoved, onRunsChanged, onNotConfigured }) {
   const toggleId = useId()
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
 
   const act = async (kind, fn) => {
     setBusy(kind); setError('')
-    try { await fn() } catch (nextError) { setError(nextError.message) } finally { setBusy('') }
+    try { await fn() } catch (nextError) {
+      if (nextError?.status === 404) { onRemoved(feed.id, 'That calendar was already deleted.'); onRunsChanged?.(); return }
+      if (isMeetingBotNotConfigured(nextError)) onNotConfigured?.()
+      setError(nextError.message)
+    } finally { setBusy('') }
   }
 
   const toggle = enabled => act('toggle', async () => onChanged(await updateCalendarFeed(feed.id, { enabled })))
@@ -40,8 +44,9 @@ function FeedRow({ feed, onChanged, onRemoved, onRunsChanged }) {
           <p className="text-xs muted mt-1 truncate">{feed.host}</p>
         </div>
         <label htmlFor={toggleId} className="toggle-row !text-xs">
-          <input id={toggleId} type="checkbox" checked={Boolean(feed.enabled)} disabled={busy === 'toggle'} onChange={event => toggle(event.target.checked)} />
-          <span>{feed.enabled ? 'On' : 'Off'}</span>
+          <input id={toggleId} type="checkbox" aria-label={`Enabled for ${feed.label}`} checked={Boolean(feed.enabled)}
+            disabled={Boolean(busy)} onChange={event => toggle(event.target.checked)} />
+          <span aria-hidden="true">Enabled</span>
         </label>
       </div>
       <dl className="mt-3 grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
@@ -55,7 +60,8 @@ function FeedRow({ feed, onChanged, onRemoved, onRunsChanged }) {
       </dl>
       {feed.last_error && <p className="mt-2 text-xs break-words" style={{ color: 'var(--danger)' }}>Last check failed: {feed.last_error}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className="secondary-button !px-3 !py-1.5 text-sm" disabled={Boolean(busy)} onClick={poll}>
+        <button type="button" className="secondary-button !px-3 !py-1.5 text-sm" disabled={Boolean(busy) || !canPoll} onClick={poll}
+          title={canPoll ? undefined : 'The meeting bot is off on this server.'}>
           <RefreshCcw size={14} aria-hidden="true" /> {busy === 'poll' ? 'Checking...' : 'Poll now'}
         </button>
         <button type="button" className="danger-button !px-3 !py-1.5 text-sm" disabled={Boolean(busy)} onClick={remove} aria-label={`Delete calendar ${feed.label}`}>
@@ -67,7 +73,7 @@ function FeedRow({ feed, onChanged, onRemoved, onRunsChanged }) {
   )
 }
 
-function AddFeedForm({ onCreated }) {
+function AddFeedForm({ onCreated, onNotConfigured }) {
   const ids = { label: useId(), url: useId(), urlHint: useId(), tz: useId(), name: useId(), help: useId() }
   const defaultZone = useMemo(() => browserTimeZone(), [])
   const zones = useMemo(() => timeZoneOptions(defaultZone), [defaultZone])
@@ -97,6 +103,7 @@ function AddFeedForm({ onCreated }) {
       setLabel(''); setUrl(''); setShowUrl(false); setBotName(''); setTouched(false)
       onCreated(feed)
     } catch (nextError) {
+      if (isMeetingBotNotConfigured(nextError)) onNotConfigured?.()
       setError(nextError.message)
     } finally {
       setBusy(false)
@@ -167,10 +174,20 @@ function AddFeedForm({ onCreated }) {
   )
 }
 
-export default function CalendarFeedsPanel({ canAdd = true, onRunsChanged }) {
+/**
+ * canAdd=false (bot not configured): no add form and no Poll now, but enable/disable and delete
+ * still work so old feeds can be managed. A 503 from create or poll calls onNotConfigured so the
+ * page switches to that mode.
+ */
+export default function CalendarFeedsPanel({ canAdd = true, onRunsChanged, onNotConfigured }) {
   const [feeds, setFeeds] = useState(null)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState({ id: 0, text: '' })
+  const noticeRef = useRef(null)
+  // When a removed row held focus, focus lands on body: move it to the notice that explains why.
+  useEffect(() => {
+    if (notice.id && noticeRef.current && (!document.activeElement || document.activeElement === document.body)) noticeRef.current.focus()
+  }, [notice.id])
 
   useEffect(() => {
     let alive = true
@@ -181,13 +198,15 @@ export default function CalendarFeedsPanel({ canAdd = true, onRunsChanged }) {
   }, [])
 
   const replace = feed => setFeeds(current => (current || []).map(item => (item.id === feed.id ? feed : item)))
-  const removed = id => {
+  const say = text => setNotice(current => ({ id: current.id + 1, text }))
+  const removed = (id, message = 'Calendar deleted.') => {
+    const feed = (feeds || []).find(item => item.id === id)
     setFeeds(current => (current || []).filter(item => item.id !== id))
-    setNotice('Calendar deleted.')
+    say(feed && message !== 'Calendar deleted.' ? `"${feed.label}" was already deleted.` : message)
   }
   const created = feed => {
     setFeeds(current => [feed, ...(current || []).filter(item => item.id !== feed.id)])
-    setNotice(feed.last_error ? `Calendar added, but the first check failed: ${feed.last_error}` : 'Calendar added and checked.')
+    say(feed.last_error ? `Calendar added, but the first check failed: ${feed.last_error}` : 'Calendar added and checked.')
     onRunsChanged?.()
   }
 
@@ -201,12 +220,13 @@ export default function CalendarFeedsPanel({ canAdd = true, onRunsChanged }) {
       </div>
       <p className="mt-1 text-xs muted">semaje checks each calendar every 5 minutes and invites the bot to meetings with a Meet, Teams, or Zoom link.</p>
       {error && <p className="mt-3 text-xs" style={{ color: 'var(--danger)' }}>Could not load calendars: {error}</p>}
-      <div className="mt-2 text-xs" aria-live="polite" style={{ color: 'var(--success)' }}>{notice}</div>
-      {canAdd && <div className="mt-3"><AddFeedForm onCreated={created} /></div>}
+      <p ref={noticeRef} tabIndex={-1} className="mt-2 text-xs outline-none" aria-live="polite" style={{ color: 'var(--success)' }}>{notice.text}</p>
+      {canAdd && <div className="mt-3"><AddFeedForm onCreated={created} onNotConfigured={onNotConfigured} /></div>}
+      {!canAdd && <p className="mt-3 text-xs muted">The meeting bot is off, so calendars are not checked. You can still turn them off or delete them.</p>}
       {feeds === null && <p className="mt-4 text-sm muted">Loading calendars...</p>}
       {feeds?.length > 0 && (
         <ul className="mt-4 grid gap-3">
-          {feeds.map(feed => <FeedRow key={feed.id} feed={feed} onChanged={replace} onRemoved={removed} onRunsChanged={onRunsChanged} />)}
+          {feeds.map(feed => <FeedRow key={feed.id} feed={feed} canPoll={canAdd} onChanged={replace} onRemoved={removed} onRunsChanged={onRunsChanged} onNotConfigured={onNotConfigured} />)}
         </ul>
       )}
     </section>

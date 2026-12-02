@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createPoller } from '../src/utils/poller.js'
+import { backoffDelay, createPoller } from '../src/utils/poller.js'
 
 function fakeTimers() {
   let nextId = 1
@@ -102,4 +102,32 @@ test('pause drops the timer, stop ends it for good', async () => {
   poller.poke()
   assert.equal(calls, 1)
   assert.equal(timers.count, 0)
+})
+
+test('failed ticks back off and keep retrying; a success resets the delay', async () => {
+  const timers = fakeTimers()
+  const delays = []
+  const realSet = timers.setTimeout
+  timers.setTimeout = (fn, ms) => { delays.push(ms); return realSet(fn, ms) }
+  let fail = true
+  let seenFailures = []
+  const poller = createPoller({
+    interval: backoffDelay, timers,
+    shouldContinue: ({ failures }) => { seenFailures.push(failures); return true },
+    tick: async () => { if (fail) throw new Error('down') },
+  })
+  await poller.now()
+  await timers.fire()
+  await timers.fire()
+  assert.deepEqual(delays, [5000, 10000, 20000], 'first retry after 5 s, then doubling')
+  assert.equal(poller.failures, 3)
+  fail = false
+  await timers.fire()
+  assert.equal(poller.failures, 0)
+  assert.equal(delays.at(-1), 5000)
+  assert.deepEqual(seenFailures.slice(0, 3), [1, 2, 3])
+})
+
+test('backoffDelay caps at 60 s', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 9].map(n => backoffDelay(n)), [5000, 5000, 10000, 20000, 40000, 60000, 60000, 60000])
 })

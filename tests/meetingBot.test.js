@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   BOT_FAILURE_REASONS, BOT_RUN_STATES, FAILURE_COPY, STATE_BADGES, TERMINAL_STATES,
   checkIcsUrl, failureText, isTerminal, localDateTimeToIso, normalizeIcsUrl, parseMeetingUrl,
-  announcementsFor, relativeTime, runActions, runTitle, shouldPoll, stateBadge, timeZoneOptions,
+  announcementsFor, isFatalListError, listShouldContinue, relativeTime, runActions, runTitle, shouldPoll, stateBadge, timeZoneOptions,
 } from '../src/utils/meetingBot.js'
 
 // Same cases as semaje services/meeting-bot/tests/contract.test.ts. The schema-sync test
@@ -171,4 +171,22 @@ test('announcements: newest run changes and any run entering the lobby, nothing 
   assert.deepEqual(announcementsFor(prev, [r('n', 'invited'), r('a', 'invited')]), ['n: Invited.'])
   assert.deepEqual(announcementsFor(prev, [r('a', 'invited')]), [])
   assert.equal(runTitle({ provider: 'teams', title: null }), 'Microsoft Teams meeting')
+})
+
+test('listShouldContinue: retries until the first success and while failing, then follows shouldPoll', () => {
+  const done = [{ id: 'a', state: 'complete' }]
+  assert.equal(listShouldContinue({ everLoaded: false, failures: 1, runs: [], hidden: false }), true)
+  assert.equal(listShouldContinue({ everLoaded: false, failures: 0, runs: [], hidden: false }), true)
+  assert.equal(listShouldContinue({ everLoaded: true, failures: 2, runs: done, hidden: false }), true)
+  assert.equal(listShouldContinue({ everLoaded: true, failures: 0, runs: done, hidden: false }), false)
+  assert.equal(listShouldContinue({ everLoaded: true, failures: 0, runs: [{ id: 'b', state: 'lobby' }], hidden: false }), true)
+  assert.equal(listShouldContinue({ everLoaded: false, failures: 3, runs: [], hidden: true }), false)
+})
+
+test('authorization failures stop list polling; other failures keep retrying', () => {
+  assert.equal(isFatalListError({ status: 401 }), true)
+  assert.equal(isFatalListError({ status: 403 }), true)
+  for (const status of [404, 429, 500, 502, 503, undefined]) assert.equal(isFatalListError({ status }), false, String(status))
+  assert.equal(listShouldContinue({ everLoaded: false, failures: 1, runs: [], hidden: false, fatal: true }), false)
+  assert.equal(listShouldContinue({ everLoaded: true, failures: 0, runs: [{ id: 'a', state: 'lobby' }], hidden: false, fatal: true }), false)
 })

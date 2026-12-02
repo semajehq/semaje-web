@@ -7,6 +7,7 @@ globalThis.sessionStorage = store()
 globalThis.localStorage = store()
 
 const api = await import('../src/utils/apiClient.js')
+const { reconcileActionError, runActions } = await import('../src/utils/meetingBot.js')
 
 let calls = []
 let responses = []
@@ -65,19 +66,61 @@ test('503 meeting_bot_not_configured is a typed error', async () => {
   })
 })
 
-test('other errors keep status and code; 503 for another reason is not "not configured"', async () => {
-  respond(409, { error: 'run_not_cancellable', message: 'This run is past recording.' })
-  await assert.rejects(api.cancelMeetingBotRun('r1'), error => {
-    assert.equal(error.status, 409)
-    assert.equal(error.code, 'run_not_cancellable')
-    assert.equal(error.message, 'This run is past recording.')
-    assert.equal(api.isMeetingBotNotConfigured(error), false)
+test('503 carries the platform message', async () => {
+  respond(503, { error: 'meeting_bot_not_configured', message: 'The meeting bot is not deployed. Start it with the meeting-bot compose profile.' })
+  await assert.rejects(api.startMeetingBotRun('r1'), error => {
+    assert.equal(api.isMeetingBotNotConfigured(error), true)
+    assert.match(error.message, /not deployed/)
     return true
   })
-  respond(503, { error: 'unavailable' })
-  await assert.rejects(api.getMeetingBotStatus(), error => !api.isMeetingBotNotConfigured(error) && error.status === 503)
+})
+
+test('cancel errors use the real platform bodies and drive the run controls', async () => {
+  const runs = [{ id: 'r1', state: 'recording' }, { id: 'r2', state: 'invited' }]
+
+  // 409: "Run is already <state>." is a sentence, not a code. The list refetches.
+  respond(409, { error: 'Run is already complete.' })
+  const conflict = await api.cancelMeetingBotRun('r1').catch(e => e)
+  assert.equal(conflict.status, 409)
+  assert.equal(conflict.code, undefined)
+  assert.equal(conflict.message, 'Run is already complete.')
+  assert.equal(api.isMeetingBotNotConfigured(conflict), false)
+  const afterConflict = reconcileActionError(runs, 'r1', conflict)
+  assert.equal(afterConflict.refresh, true)
+  // After the refetch the server copy is complete: Stop goes away, the transcript link appears.
+  assert.deepEqual(runActions({ id: 'r1', state: 'complete', transcript_id: 't9' }), { joinNow: false, cancel: false, stop: false, transcript: true })
+
+  // 502: stop requested but the bot did not confirm. body.run is applied, Stop stays available to retry.
+  respond(502, { error: 'The bot did not confirm it is leaving. Try again.', run: { id: 'r1', state: 'recording', updated_at: '2026-12-04T12:00:00Z' } })
+  const badGateway = await api.cancelMeetingBotRun('r1').catch(e => e)
+  assert.equal(badGateway.status, 502)
+  assert.equal(badGateway.body.run.id, 'r1')
+  const after502 = reconcileActionError(runs, 'r1', badGateway)
+  assert.equal(after502.runs[0].updated_at, '2026-12-04T12:00:00Z')
+  assert.equal(runActions(after502.runs[0]).stop, true)
+  assert.equal(after502.refresh, true)
+
+  // 404: the run is gone, drop its row.
+  respond(404, { error: 'Bot run not found' })
+  const missing = await api.cancelMeetingBotRun('r2').catch(e => e)
+  assert.equal(missing.status, 404)
+  assert.equal(missing.message, 'Bot run not found')
+  assert.deepEqual(reconcileActionError(runs, 'r2', missing).runs.map(r => r.id), ['r1'])
+
+  // Network or 500: nothing to fold in.
+  assert.deepEqual(reconcileActionError(runs, 'r1', new Error('offline')), { runs, refresh: false })
+})
+
+test('a null or non-JSON error body still yields a status error', async () => {
   responses.push({ status: 500, body: null })
   await assert.rejects(api.listMeetingBotRuns(), /Server error 500/)
+  respond(503, { error: 'unavailable' })
+  await assert.rejects(api.getMeetingBotStatus(), error => !api.isMeetingBotNotConfigured(error) && error.status === 503 && error.code === 'unavailable')
+})
+
+test('feed 404 surfaces status so the panel can drop the row', async () => {
+  respond(404, { error: 'Calendar feed not found' })
+  await assert.rejects(api.pollCalendarFeed('gone'), error => error.status === 404 && error.message === 'Calendar feed not found')
 })
 
 test('start and cancel POST to the run endpoints and return the run', async () => {
