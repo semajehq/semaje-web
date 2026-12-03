@@ -106,6 +106,20 @@ export function isFatalListError(error) {
 }
 
 /**
+ * Authorization generation. Every action takes a ticket when it starts; losing access (401/403)
+ * revokes all outstanding tickets, so a response that arrives later is discarded instead of
+ * putting a meeting back on screen the user may no longer see.
+ */
+export function createAuthGeneration() {
+  let generation = 0
+  return {
+    ticket: () => generation,
+    isCurrent: ticket => ticket === generation,
+    revoke: () => { generation += 1 },
+  }
+}
+
+/**
  * What a failed run action (start/cancel) means for the local list, per the platform routes:
  * - 502 {error, run}: the stop request was recorded but the bot did not confirm; apply body.run.
  * - 404: the run is gone; drop the row.

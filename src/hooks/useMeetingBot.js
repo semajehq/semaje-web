@@ -3,7 +3,7 @@ import {
   cancelMeetingBotRun, createMeetingBotRun, getMeetingBotStatus, isMeetingBotNotConfigured,
   listMeetingBotRuns, startMeetingBotRun,
 } from '../utils/apiClient'
-import { isFatalListError, listShouldContinue, reconcileActionError, runTitle } from '../utils/meetingBot'
+import { createAuthGeneration, isFatalListError, listShouldContinue, reconcileActionError, runTitle } from '../utils/meetingBot'
 import { backoffDelay, createPoller } from '../utils/poller'
 
 const pageHidden = () => typeof document !== 'undefined' && document.hidden
@@ -28,6 +28,8 @@ export function useMeetingBot() {
   const everLoadedRef = useRef(false)
   const epochRef = useRef(0)
   const pollerRef = useRef(null)
+  const authRef = useRef(null)
+  if (!authRef.current) authRef.current = createAuthGeneration()
 
   const applyRuns = useCallback(next => {
     runsRef.current = next
@@ -62,6 +64,7 @@ export function useMeetingBot() {
         if (isFatalListError(error)) {
           // Access is gone: stop polling and stop showing meeting data the user can no longer see.
           fatalRef.current = true
+          authRef.current.revoke()
           setListFatal(true)
           epochRef.current += 1
           applyRuns([])
@@ -108,11 +111,14 @@ export function useMeetingBot() {
 
   /** Run an action; on failure fold what the error tells us into the list, then rethrow for the UI. */
   const act = useCallback(async (id, fn) => {
+    const ticket = authRef.current.ticket()
     try {
       const run = await fn()
-      upsertRun(run)
+      // Access was lost while this request was in flight: do not restore the run on screen.
+      if (authRef.current.isCurrent(ticket)) upsertRun(run)
       return run
     } catch (error) {
+      if (!authRef.current.isCurrent(ticket)) throw error
       if (isMeetingBotNotConfigured(error)) markNotConfigured()
       if (id) {
         const gone = runsRef.current.find(run => run.id === id)

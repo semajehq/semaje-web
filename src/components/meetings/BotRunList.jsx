@@ -31,7 +31,10 @@ function RunTimeline({ run, id, nonce }) {
           if (alive) { setEvents(data.events); setError('') }
         } catch (nextError) {
           // 401/403 (session or access gone) and 404 (run gone) will not fix themselves.
-          if (isFatalListError(nextError) || nextError?.status === 404) fatal = true
+          if (isFatalListError(nextError) || nextError?.status === 404) {
+            fatal = true
+            if (alive) setEvents(null) // do not keep showing events the user can no longer see
+          }
           if (alive) setError(nextError.message)
           throw nextError
         }
@@ -184,7 +187,7 @@ export default function BotRunList({ runs, loaded, error, fatal = false, notice 
         </p>
       )}
       {!loaded && !error && <p className="text-sm muted">Loading bot runs...</p>}
-      {loaded && runs.length === 0 && <p className="text-sm muted">No bot runs yet. Invite the bot to a meeting or add a calendar.</p>}
+      {loaded && !fatal && runs.length === 0 && <p className="text-sm muted">No bot runs yet. Invite the bot to a meeting or add a calendar.</p>}
       {runs.length > 0 && (
         <ul className="grid gap-3">
           {runs.map(run => <RunCard key={run.id} run={run} onStart={onStart} onCancel={onCancel} />)}

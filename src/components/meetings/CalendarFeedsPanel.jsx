@@ -103,7 +103,11 @@ function AddFeedForm({ onCreated, onNotConfigured }) {
       setLabel(''); setUrl(''); setShowUrl(false); setBotName(''); setTouched(false)
       onCreated(feed)
     } catch (nextError) {
-      if (isMeetingBotNotConfigured(nextError)) onNotConfigured?.()
+      if (isMeetingBotNotConfigured(nextError)) {
+        // This unmounts the form: hand the message to the panel's persistent status region.
+        onNotConfigured?.(nextError.message)
+        return
+      }
       setError(nextError.message)
     } finally {
       setBusy(false)
@@ -199,6 +203,10 @@ export default function CalendarFeedsPanel({ canAdd = true, onRunsChanged, onNot
 
   const replace = feed => setFeeds(current => (current || []).map(item => (item.id === feed.id ? feed : item)))
   const say = text => setNotice(current => ({ id: current.id + 1, text }))
+  const formNotConfigured = message => {
+    say(`Calendar not added. ${message}`)
+    onNotConfigured?.()
+  }
   const removed = (id, message = 'Calendar deleted.') => {
     const feed = (feeds || []).find(item => item.id === id)
     setFeeds(current => (current || []).filter(item => item.id !== id))
@@ -220,8 +228,8 @@ export default function CalendarFeedsPanel({ canAdd = true, onRunsChanged, onNot
       </div>
       <p className="mt-1 text-xs muted">semaje checks each calendar every 5 minutes and invites the bot to meetings with a Meet, Teams, or Zoom link.</p>
       {error && <p className="mt-3 text-xs" style={{ color: 'var(--danger)' }}>Could not load calendars: {error}</p>}
-      <p ref={noticeRef} tabIndex={-1} className="mt-2 text-xs outline-none" aria-live="polite" style={{ color: 'var(--success)' }}>{notice.text}</p>
-      {canAdd && <div className="mt-3"><AddFeedForm onCreated={created} onNotConfigured={onNotConfigured} /></div>}
+      <p ref={noticeRef} tabIndex={-1} className="mt-2 text-xs outline-none" aria-live="polite" style={{ color: 'var(--text)' }}>{notice.text}</p>
+      {canAdd && <div className="mt-3"><AddFeedForm onCreated={created} onNotConfigured={formNotConfigured} /></div>}
       {!canAdd && <p className="mt-3 text-xs muted">The meeting bot is off, so calendars are not checked. You can still turn them off or delete them.</p>}
       {feeds === null && <p className="mt-4 text-sm muted">Loading calendars...</p>}
       {feeds?.length > 0 && (

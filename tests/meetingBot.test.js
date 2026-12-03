@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   BOT_FAILURE_REASONS, BOT_RUN_STATES, FAILURE_COPY, STATE_BADGES, TERMINAL_STATES,
   checkIcsUrl, failureText, isTerminal, localDateTimeToIso, normalizeIcsUrl, parseMeetingUrl,
-  announcementsFor, isFatalListError, listShouldContinue, relativeTime, runActions, runTitle, shouldPoll, stateBadge, timeZoneOptions,
+  announcementsFor, createAuthGeneration, isFatalListError, listShouldContinue, relativeTime, runActions, runTitle, shouldPoll, stateBadge, timeZoneOptions,
 } from '../src/utils/meetingBot.js'
 
 // Same cases as semaje services/meeting-bot/tests/contract.test.ts. The schema-sync test
@@ -189,4 +189,16 @@ test('authorization failures stop list polling; other failures keep retrying', (
   for (const status of [404, 429, 500, 502, 503, undefined]) assert.equal(isFatalListError({ status }), false, String(status))
   assert.equal(listShouldContinue({ everLoaded: false, failures: 1, runs: [], hidden: false, fatal: true }), false)
   assert.equal(listShouldContinue({ everLoaded: true, failures: 0, runs: [{ id: 'a', state: 'lobby' }], hidden: false, fatal: true }), false)
+})
+
+test('auth generation: responses started before access was lost are discarded', () => {
+  const auth = createAuthGeneration()
+  const before = auth.ticket()
+  assert.equal(auth.isCurrent(before), true)
+  auth.revoke()
+  assert.equal(auth.isCurrent(before), false, 'a Start/Cancel that began before the 401/403 must not restore its run')
+  const after = auth.ticket()
+  assert.equal(auth.isCurrent(after), true)
+  auth.revoke()
+  assert.equal(auth.isCurrent(after), false)
 })
