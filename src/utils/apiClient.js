@@ -470,7 +470,7 @@ export async function startMeetingBotRun(id) {
   return (await botJson(await api(`${runPath(id)}/start`, { method: 'POST' }))).run
 }
 
-/** invited -> cancelled; active -> bot leaves and the recording so far is transcribed. -> run */
+/** invited/joining/lobby -> cancelled (nothing recorded); joined/recording -> bot leaves and the recording so far is transcribed. -> run */
 export async function cancelMeetingBotRun(id) {
   return (await botJson(await api(`${runPath(id)}/cancel`, { method: 'POST' }))).run
 }

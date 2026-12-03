@@ -142,8 +142,10 @@ export function runActions(run) {
   const state = run?.state
   return {
     joinNow: state === 'invited',
-    cancel: state === 'invited',
-    stop: ACTIVE_STATES.includes(state),
+    // Before admission nothing is recorded, so the platform cancels outright (contract @ 4c46977).
+    cancel: state === 'invited' || state === 'joining' || state === 'lobby',
+    // Once in the call, cancel means "leave and transcribe what was recorded".
+    stop: state === 'joined' || state === 'recording',
     transcript: state === 'complete' && Boolean(run.transcript_id),
   }
 }

@@ -99,7 +99,10 @@ test('shouldPoll: only while visible and any run is non-terminal', () => {
 test('runActions per state', () => {
   const a = (state, extra = {}) => runActions({ state, ...extra })
   assert.deepEqual(a('invited'), { joinNow: true, cancel: true, stop: false, transcript: false })
-  for (const state of ['joining', 'lobby', 'joined', 'recording']) {
+  for (const state of ['joining', 'lobby']) {
+    assert.deepEqual(a(state), { joinNow: false, cancel: true, stop: false, transcript: false }, state)
+  }
+  for (const state of ['joined', 'recording']) {
     assert.deepEqual(a(state), { joinNow: false, cancel: false, stop: true, transcript: false }, state)
   }
   for (const state of ['processing', 'failed', 'cancelled']) {
