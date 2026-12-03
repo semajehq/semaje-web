@@ -218,7 +218,7 @@ export default function CalendarFeedsPanel({ canAdd = true, onRunsChanged, onNot
     onRunsChanged?.()
   }
 
-  if (!canAdd && feeds !== null && feeds.length === 0 && !error) return null
+  if (!canAdd && feeds !== null && feeds.length === 0 && !error && !notice.text) return null
 
   return (
     <section className="app-panel p-5 reveal-in" aria-labelledby="calendar-feeds-heading">

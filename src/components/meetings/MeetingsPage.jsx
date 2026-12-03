@@ -111,13 +111,14 @@ export default function MeetingsPage() {
       </section>
 
       <section className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start empty:hidden">
-        {(!botOff || bot.runs.length > 0 || bot.notice) && (
+        {(!botOff || bot.runs.length > 0 || bot.notice || bot.listFatal) && (
           <section className="app-panel p-5 reveal-in" aria-labelledby="bot-runs-heading">
             <h2 id="bot-runs-heading" className="font-semibold mb-3">Bot runs</h2>
             <BotRunList runs={bot.runs} loaded={bot.loaded} error={bot.listError} fatal={bot.listFatal} notice={bot.notice} onStart={bot.startRun} onCancel={bot.cancelRun} />
           </section>
         )}
-        <CalendarFeedsPanel canAdd={!botOff} onRunsChanged={bot.refresh} onNotConfigured={bot.markNotConfigured} />
+        {/* Same read access as runs: unmount on 401/403 so cached feeds go away; remounting refetches. */}
+        {!bot.listFatal && <CalendarFeedsPanel canAdd={!botOff} onRunsChanged={bot.refresh} onNotConfigured={bot.markNotConfigured} />}
       </section>
 
       <section className="mt-5 grid gap-3">

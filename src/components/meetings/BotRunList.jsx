@@ -173,16 +173,21 @@ function useRunAnnouncements(runs) {
 export default function BotRunList({ runs, loaded, error, fatal = false, notice = null, onStart, onCancel }) {
   const announcement = useRunAnnouncements(runs)
   const noticeRef = useRef(null)
+  const errorRef = useRef(null)
+  // Access lost: cards are gone; if focus was in one, put it on the access error.
+  useEffect(() => {
+    if (fatal && errorRef.current && (!document.activeElement || document.activeElement === document.body)) errorRef.current.focus()
+  }, [fatal])
   // A 404 action removes the card holding the focused button: move focus to the notice that explains it.
   useEffect(() => {
     if (notice && noticeRef.current && (!document.activeElement || document.activeElement === document.body)) noticeRef.current.focus()
   }, [notice?.id])
   return (
     <div>
-      <div className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</div>
+      <div className="sr-only" aria-live="polite" aria-atomic="true">{fatal ? '' : announcement}</div>
       <p ref={noticeRef} tabIndex={-1} role="status" className={notice ? 'text-xs mb-3 muted outline-none' : 'sr-only'}>{notice?.text}</p>
       {error && (
-        <p className="text-xs mb-3" style={{ color: 'var(--danger)' }}>
+        <p ref={errorRef} tabIndex={-1} role={fatal ? 'alert' : undefined} className="text-xs mb-3 outline-none" style={{ color: 'var(--danger)' }}>
           Could not {loaded ? 'refresh' : 'load'} bot runs: {error}{fatal ? '' : '. Trying again.'}
         </p>
       )}
