@@ -392,18 +392,109 @@ export async function testLlmSettings(config) {
   }))
 }
 
-// ── Meeting bot ─────────────────────────────────────────────
-export async function createMeetingBotRun({ joinUrl, title, startsAt, provider }) {
-  return (await json(await api('/api/meeting-bot/runs', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ joinUrl, title, startsAt, provider }),
-  }))).run
+// ── Meeting bot (contract: semaje services/meeting-bot/contract.md, Public API) ──
+/** Error with the HTTP status and the API's error code, for callers that branch on them. */
+export class ApiError extends Error {
+  constructor(message, { status, code, body } = {}) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+    this.body = body
+  }
 }
 
-export async function startMeetingBotRun(id) {
-  return json(await api(`/api/meeting-bot/runs/${id}/start`, { method: 'POST' }))
+/** The API answered 503 meeting_bot_not_configured: SEMAJE_MEETING_BOT_URL is unset. */
+export class MeetingBotNotConfiguredError extends ApiError {
+  constructor(body) {
+    super(body?.message || 'The meeting bot is not set up on this server.', { status: 503, code: 'meeting_bot_not_configured', body })
+    this.name = 'MeetingBotNotConfiguredError'
+  }
 }
 
+export function isMeetingBotNotConfigured(error) {
+  return error instanceof MeetingBotNotConfiguredError || error?.code === 'meeting_bot_not_configured'
+}
+
+async function botJson(res) {
+  if (res.status === 204) return null
+  const parsed = await res.json().catch(() => null)
+  const data = parsed && typeof parsed === 'object' ? parsed : {}
+  if (res.ok) return data
+  if (res.status === 503 && data.error === 'meeting_bot_not_configured') throw new MeetingBotNotConfiguredError(data)
+  // The platform sends either a machine code ({error: 'meeting_bot_not_configured'}) or a
+  // sentence ({error: 'Run is already complete.'}). Only snake_case values count as codes.
+  const errorText = typeof data.error === 'string' ? data.error : undefined
+  const code = errorText && /^[a-z][a-z0-9_]*$/.test(errorText) ? errorText : undefined
+  const message = data.message || errorText || `Server error ${res.status}`
+  throw new ApiError(message, { status: res.status, code, body: data })
+}
+
+const jsonInit = (method, body) => ({
+  method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+})
+
+/** Drop undefined/empty optional fields so zod .optional() fields are absent, not "". */
+function compact(obj) {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined && v !== null && v !== ''))
+}
+
+const runPath = id => `/api/meeting-bot/runs/${encodeURIComponent(id)}`
+const feedPath = id => `/api/calendar-feeds/${encodeURIComponent(id)}`
+
+/** { configured, reachable, googleSignedIn, busy } */
+export async function getMeetingBotStatus() {
+  return botJson(await api('/api/meeting-bot/status'))
+}
+
+/** { runs, botConfigured }, newest first, max 50. */
 export async function listMeetingBotRuns() {
-  return (await json(await api('/api/meeting-bot/runs'))).runs
+  const data = await botJson(await api('/api/meeting-bot/runs'))
+  return { runs: data.runs || [], botConfigured: data.botConfigured }
+}
+
+/** { run, events } with events oldest first. */
+export async function getMeetingBotRun(id) {
+  const data = await botJson(await api(runPath(id)))
+  return { run: data.run, events: data.events || [] }
+}
+
+/** CreateBotRunRequest -> run. Throws MeetingBotNotConfiguredError on 503. */
+export async function createMeetingBotRun({ joinUrl, title, startsAt, provider, botName }) {
+  const body = compact({ joinUrl, title: title?.trim(), startsAt, provider, botName: botName?.trim() })
+  return (await botJson(await api('/api/meeting-bot/runs', jsonInit('POST', body)))).run
+}
+
+/** Dispatch now. Idempotent. -> run */
+export async function startMeetingBotRun(id) {
+  return (await botJson(await api(`${runPath(id)}/start`, { method: 'POST' }))).run
+}
+
+/** invited/joining/lobby -> cancelled (nothing recorded); joined/recording -> bot leaves and the recording so far is transcribed. -> run */
+export async function cancelMeetingBotRun(id) {
+  return (await botJson(await api(`${runPath(id)}/cancel`, { method: 'POST' }))).run
+}
+
+// ── Calendar feeds ─────────────────────────────────────────
+/** Feeds never include the ICS URL, only host + label. */
+export async function listCalendarFeeds() {
+  return (await botJson(await api('/api/calendar-feeds'))).feeds || []
+}
+
+export async function createCalendarFeed({ label, url, botName, enabled, timezone }) {
+  const body = compact({ label: label?.trim(), url: url?.trim(), botName: botName?.trim(), enabled, timezone })
+  return (await botJson(await api('/api/calendar-feeds', jsonInit('POST', body)))).feed
+}
+
+export async function updateCalendarFeed(id, { label, botName, enabled, timezone }) {
+  const body = compact({ label: label?.trim(), botName: botName?.trim(), enabled, timezone })
+  return (await botJson(await api(feedPath(id), jsonInit('PATCH', body)))).feed
+}
+
+export async function deleteCalendarFeed(id) {
+  await botJson(await api(feedPath(id), { method: 'DELETE' }))
+}
+
+export async function pollCalendarFeed(id) {
+  return (await botJson(await api(`${feedPath(id)}/poll`, { method: 'POST' }))).feed
 }

@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bot, CalendarPlus, CheckCircle2, Clock, FileAudio, FileText, PlayCircle, Search, Sparkles, Users } from 'lucide-react'
-import { createMeetingBotRun, listMeetingBotRuns, listTranscripts, startMeetingBotRun } from '../../utils/apiClient'
+import { Bot, CalendarPlus, CheckCircle2, Clock, FileAudio, Search, Sparkles, Users } from 'lucide-react'
+import { listTranscripts } from '../../utils/apiClient'
+import { useMeetingBot } from '../../hooks/useMeetingBot'
+import BotInviteForm, { BotNotConfigured, BotStatusNotes } from './BotInviteForm'
+import BotRunList from './BotRunList'
+import CalendarFeedsPanel from './CalendarFeedsPanel'
 
 const channels = ['All', 'Sales', 'Customer calls', 'Internal', 'Research']
 
@@ -14,63 +18,20 @@ export default function MeetingsPage() {
   const [channel, setChannel] = useState('All')
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
-  const [botUrl, setBotUrl] = useState('')
-  const [botRuns, setBotRuns] = useState([])
-  const [botBusy, setBotBusy] = useState(false)
-  const [botError, setBotError] = useState('')
-  const [botMessage, setBotMessage] = useState('')
+  const bot = useMeetingBot()
+  const botOff = bot.status?.configured === false
+  const completedRuns = bot.runs.filter(run => run.state === 'complete').length
 
-  const replaceBotRun = (nextRun) => {
-    setBotRuns(prev => prev.map(run => (run.id === nextRun.id ? nextRun : run)))
-  }
-
+  // Reload the notebook when a bot run finishes so its transcript shows up without a page refresh.
   useEffect(() => {
+    let alive = true
     setLoading(true)
     listTranscripts({ q, limit: 60 })
-      .then(items => setRows(items.filter(looksLikeMeeting)))
-      .finally(() => setLoading(false))
-  }, [q])
-
-  useEffect(() => {
-    listMeetingBotRuns().then(setBotRuns).catch(() => {})
-  }, [])
-
-  const inviteBot = async (e) => {
-    e.preventDefault()
-    if (!botUrl.trim()) return
-    setBotBusy(true)
-    setBotError('')
-    setBotMessage('')
-    try {
-      const run = await createMeetingBotRun({ joinUrl: botUrl.trim(), title: 'Ad hoc meeting' })
-      setBotRuns(prev => [run, ...prev])
-      setBotUrl('')
-      const started = await startMeetingBotRun(run.id)
-      replaceBotRun(started.run)
-      setRows(prev => started.transcript ? [started.transcript, ...prev.filter(row => row.id !== started.transcript.id)] : prev)
-      setBotMessage(`Bot joined ${run.provider} and saved meeting notes.`)
-    } catch (err) {
-      setBotError(err.message)
-    } finally {
-      setBotBusy(false)
-    }
-  }
-
-  const startExistingBotRun = async (id) => {
-    setBotBusy(true)
-    setBotError('')
-    setBotMessage('')
-    try {
-      const started = await startMeetingBotRun(id)
-      replaceBotRun(started.run)
-      setRows(prev => started.transcript ? [started.transcript, ...prev.filter(row => row.id !== started.transcript.id)] : prev)
-      setBotMessage('Bot run completed and meeting notes are ready.')
-    } catch (err) {
-      setBotError(err.message)
-    } finally {
-      setBotBusy(false)
-    }
-  }
+      .then(items => { if (alive) setRows(items.filter(looksLikeMeeting)) })
+      .catch(() => {})
+      .finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
+  }, [q, completedRuns])
 
   const stats = useMemo(() => {
     const total = rows.length
@@ -130,55 +91,34 @@ export default function MeetingsPage() {
           </div>
         </div>
 
-        <aside className="app-panel p-4 reveal-in stagger-1">
-          <div className="bot-radar mb-4">
+        <aside className="app-panel p-4 reveal-in stagger-1" aria-labelledby="bot-invite-heading">
+          <div className="bot-radar mb-4" aria-hidden="true">
             <div className="bot-core">
               <Bot size={20} />
             </div>
           </div>
-          <div className="flex items-center gap-2 text-sm font-semibold"><Bot size={16} /> Bot invite</div>
-          <p className="mt-2 text-xs muted">
-            Paste a Zoom, Meet, or Teams URL. semaje will join the run, track it, and save notes here.
-          </p>
-          <form onSubmit={inviteBot}>
-            <input
-              className="mt-4 w-full px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: 'var(--card)', border: '1px solid var(--border)', color: 'var(--text)' }}
-              placeholder="https://meet.google.com/..."
-              value={botUrl}
-              onChange={e => setBotUrl(e.target.value)}
-            />
-            <button className="primary-button w-full mt-3" disabled={!botUrl.trim() || botBusy}>
-              {botBusy ? 'Creating...' : 'Invite bot'}
-            </button>
-          </form>
-          {botMessage && <p className="mt-3 text-xs" style={{ color: 'var(--success)' }}>{botMessage}</p>}
-          {botError && <p className="mt-3 text-xs" style={{ color: 'var(--danger)' }}>{botError}</p>}
-          <div className="mt-4 grid gap-2">
-            {botRuns.slice(0, 4).map(run => (
-              <div key={run.id} className="soft-panel p-3 reveal-in">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-sm font-semibold">{run.provider} bot</div>
-                  {run.state === 'invited' && (
-                    <button className="secondary-button !px-2 !py-1" disabled={botBusy} onClick={() => startExistingBotRun(run.id)} title="Start bot">
-                      <PlayCircle size={14} />
-                    </button>
-                  )}
-                  {run.transcript_id && (
-                    <Link className="secondary-button !px-2 !py-1" to={`/t/${run.transcript_id}`} title="Open notes">
-                      <FileText size={14} />
-                    </Link>
-                  )}
-                </div>
-                <div className="text-xs muted mt-1">{run.state} · {new Date(run.created_at).toLocaleString()}</div>
-                <div className="text-xs muted mt-1 truncate">{run.join_url}</div>
-              </div>
-            ))}
-          </div>
-          {botUrl && !botMessage && (
-            <p className="mt-3 text-xs muted">Bot run will use meeting task processing, speaker labels, timestamps, and library auto-save.</p>
+          <h2 id="bot-invite-heading" className="flex items-center gap-2 text-sm font-semibold"><Bot size={16} aria-hidden="true" /> Meeting bot</h2>
+          {botOff ? <BotNotConfigured /> : (
+            <>
+              <p className="mt-2 text-xs muted">
+                Send a visible notetaker to a Meet, Teams, or Zoom call. The host admits it, it records the audio, and semaje transcribes it here.
+              </p>
+              <BotStatusNotes status={bot.status} statusError={bot.statusError} />
+              <BotInviteForm status={bot.status} onCreate={bot.createRun} />
+            </>
           )}
         </aside>
+      </section>
+
+      <section className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start empty:hidden">
+        {(!botOff || bot.runs.length > 0 || bot.notice || bot.listFatal) && (
+          <section className="app-panel p-5 reveal-in" aria-labelledby="bot-runs-heading">
+            <h2 id="bot-runs-heading" className="font-semibold mb-3">Bot runs</h2>
+            <BotRunList runs={bot.runs} loaded={bot.loaded} error={bot.listError} fatal={bot.listFatal} notice={bot.notice} onStart={bot.startRun} onCancel={bot.cancelRun} />
+          </section>
+        )}
+        {/* Same read access as runs: unmount on 401/403 so cached feeds go away; remounting refetches. */}
+        {!bot.listFatal && <CalendarFeedsPanel canAdd={!botOff} onRunsChanged={bot.refresh} onNotConfigured={bot.markNotConfigured} />}
       </section>
 
       <section className="mt-5 grid gap-3">
