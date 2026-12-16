@@ -7,7 +7,7 @@ export default function DropZone({ onFile, disabled, active = false }) {
   const inputRef = useRef()
 
   const handleFile = (file) => {
-    if (!file) return
+    if (!file || disabled) return
     setFileName(file.name)
     onFile(file)
   }
@@ -21,6 +21,16 @@ export default function DropZone({ onFile, disabled, active = false }) {
 
   return (
     <div
+      role="button"
+      tabIndex={disabled ? -1 : 0}
+      aria-label="Choose a recording"
+      aria-disabled={disabled}
+      onKeyDown={event => {
+        if (!disabled && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault()
+          inputRef.current?.click()
+        }
+      }}
       onDragOver={e => { e.preventDefault(); setDragging(true) }}
       onDragLeave={() => setDragging(false)}
       onDrop={onDrop}
@@ -32,7 +42,12 @@ export default function DropZone({ onFile, disabled, active = false }) {
         type="file"
         accept="audio/*,video/*"
         className="hidden"
-        onChange={e => handleFile(e.target.files[0])}
+        disabled={disabled}
+        onClick={e => e.stopPropagation()}
+        onChange={e => {
+          handleFile(e.target.files[0])
+          e.target.value = ''
+        }}
       />
       <div className="capture-reel" aria-hidden="true">
         <span /><span />
