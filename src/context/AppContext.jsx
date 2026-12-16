@@ -1,10 +1,9 @@
 import { createContext, useState, useEffect, useCallback, useMemo } from 'react'
-import { me, clearTokens, getRefreshToken } from '../utils/apiClient'
+import { me, clearTokens, getRefreshToken, platformStatus } from '../utils/apiClient'
 
 export const AppContext = createContext(null)
 
-// "single-user" deployments need no login at all
-const AUTH_MODE = import.meta.env.VITE_AUTH_MODE || 'single-user'
+
 const ONBOARDING_KEY = 'semaje_onboarding'
 
 const defaultOnboarding = {
@@ -32,17 +31,33 @@ export function AppProvider({ children }) {
   // ── Auth slice ─────────────────────────────────────────────
   const [user, setUser] = useState(null)
   const [authReady, setAuthReady] = useState(false)
-  const authRequired = AUTH_MODE !== 'single-user'
+  const [authRequired, setAuthRequired] = useState(true)
+  const [unavailable, setUnavailable] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [speech, setSpeech] = useState('loading')
 
   useEffect(() => {
-    // single-user mode: the backend authenticates every request implicitly.
-    if (!authRequired) { setAuthReady(true); return }
-    if (!getRefreshToken()) { setAuthReady(true); return }
-    me()
-      .then(data => setUser({ id: data.principal.userId, orgId: data.principal.orgId, role: data.principal.role }))
-      .catch(() => clearTokens())
-      .finally(() => setAuthReady(true))
-  }, [authRequired])
+    let active = true
+    setUnavailable(false)
+    platformStatus().then(async status => {
+      if (!active) return
+      setAuthRequired(status.authRequired)
+      setSpeech(status.speech)
+      if (!status.authRequired) {
+        clearTokens()
+      } else if (getRefreshToken()) {
+        try {
+          const { principal } = await me()
+          if (active) setUser({ id: principal.userId, orgId: principal.orgId, role: principal.role })
+        } catch (err) {
+          // A rejected refresh clears its own tokens. Keep them on connection errors.
+          if (getRefreshToken()) throw err
+        }
+      }
+      if (active) setAuthReady(true)
+    }).catch(() => { if (active) setUnavailable(true) })
+    return () => { active = false }
+  }, [attempt])
 
   const signOut = useCallback(() => { clearTokens(); setUser(null) }, [])
   const completeOnboarding = useCallback((next) => {
@@ -70,8 +85,21 @@ export function AppProvider({ children }) {
     authRequired,
   }), [workspaceName, authRequired])
 
+  if (!authReady) return (
+    <main className="p-8 text-center" role="status">
+      {unavailable ? <>
+        <p>Could not connect to the workspace. Check that the Semaje API is running.</p>
+        <button className="primary-button mt-4" onClick={() => setAttempt(n => n + 1)}>Try again</button>
+        {authRequired && getRefreshToken() && (
+          <button className="ml-4 underline" onClick={() => { signOut(); setAttempt(n => n + 1) }}>Sign in again</button>
+        )}
+      </> : 'Connecting to the workspace…'}
+    </main>
+  )
+
   return (
     <AppContext.Provider value={{
+      speech, setSpeech,
       theme, toggleTheme,
       user, setUser, authReady, authRequired, signOut,
       onboarding, completeOnboarding, resetOnboarding, account,

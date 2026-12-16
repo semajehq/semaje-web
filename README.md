@@ -24,7 +24,10 @@ docker run -p 8080:80 -e SEMAJE_API_UPSTREAM=api:3001 ghcr.io/semajehq/semaje-we
 | `SEMAJE_API_UPSTREAM` | `api:3001` | host:port of the semaje API that nginx proxies `/api` and `/ws` to |
 | `SEMAJE_RESOLVER` | `127.0.0.11` | DNS server nginx uses to resolve the API per request (Docker's embedded DNS; on Kubernetes use the cluster DNS IP, e.g. `kube-dns.kube-system.svc.cluster.local`) |
 | `SEMAJE_MAX_UPLOAD` | `2048m` | largest upload nginx accepts |
-| `VITE_AUTH_MODE` (build arg) | `single-user` | `local-db` / `oidc` shows the login screen |
+
+At startup the app reads the API's `AUTH_ADAPTER` mode from `/api/health`.
+No `VITE_AUTH_MODE` build flag is needed. If that endpoint is unavailable,
+the app offers a retry instead of silently assuming single-user access.
 
 Task types and their options come from the API (`GET /api/tasks`), which owns
 the prompt library, so adding a task never needs a web release.

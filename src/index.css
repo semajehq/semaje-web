@@ -679,7 +679,7 @@
     background: var(--surface);
   }
 
-  .export-menu a {
+  .export-menu button {
     display: grid;
     place-items: center;
     align-self: stretch;
@@ -691,8 +691,8 @@
     text-transform: uppercase;
   }
 
-  .export-menu a:last-child { border-right: 0; }
-  .export-menu a:hover { color: var(--text); background: var(--card); }
+  .export-menu button:last-child { border-right: 0; }
+  .export-menu button:hover { color: var(--text); background: var(--card); }
 
   .review-audio {
     grid-column: 1 / -1;
@@ -1468,6 +1468,11 @@
     height: 0.5rem;
     background: var(--success);
     animation: pulse-ring 2s infinite;
+  }
+
+  .capture-health:not([data-state="ready"]) span {
+    background: var(--muted);
+    animation: none;
   }
 
   .capture-lanes {

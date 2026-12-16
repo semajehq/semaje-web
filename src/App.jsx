@@ -1,9 +1,9 @@
-import { useState, useContext } from 'react'
+import { useState, useContext, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation, Link } from 'react-router-dom'
 import { Activity, FileAudio, FolderInput, Puzzle, Radio, TerminalSquare } from 'lucide-react'
 import { AppContext, AppProvider } from './context/AppContext'
 import Header from './components/Header'
-import Instructions from './components/Instructions'
+import { platformStatus } from './utils/apiClient'
 import TabSwitcher from './components/TabSwitcher'
 import TaskSelector from './components/TaskSelector'
 import DropZone from './components/DropZone'
@@ -30,7 +30,20 @@ import { useTranscribe } from './hooks/useTranscribe'
 import { useRealtimeTranscribe } from './hooks/useRealtimeTranscribe'
 
 function TranscribeScreen() {
-  const { account } = useContext(AppContext)
+  const { account, speech, setSpeech } = useContext(AppContext)
+  useEffect(() => {
+    let active = true
+    let timer
+    async function refresh() {
+      const status = await platformStatus().catch(() => null)
+      if (!active) return
+      const next = status?.speech || 'offline'
+      setSpeech(next)
+      timer = setTimeout(refresh, next === 'ready' ? 30000 : 5000)
+    }
+    refresh()
+    return () => { active = false; clearTimeout(timer) }
+  }, [setSpeech])
   const {
     transcript, status, error, loading, task, changeTask, options, setOptions,
     handleFile, savedId, jobId, language, setLanguage, engine, setEngine,
@@ -62,7 +75,9 @@ function TranscribeScreen() {
           <p className="eyebrow">{account.workspaceName}</p>
           <h1>Capture desk</h1>
         </div>
-        <div className="capture-health"><span /> Local intake online</div>
+        <div className="capture-health" role="status" data-state={speech}><span />
+          {speech === 'ready' ? 'Transcription ready' : speech === 'loading' ? 'Loading speech models…' : 'Speech service offline · retrying…'}
+        </div>
       </header>
 
       <div className="capture-lanes reveal-in stagger-1" aria-label="Available capture lanes">
@@ -87,15 +102,15 @@ function TranscribeScreen() {
             <div className="capture-controls">
               <TaskSelector task={task} onTaskChange={changeTask} />
               <LanguagePicker language={language} onLanguage={setLanguage} engine={engine} onEngine={setEngine} disabled={loading} />
-              <DropZone onFile={handleFile} disabled={loading} active={loading} />
+              <DropZone onFile={handleFile} disabled={loading || speech === 'offline'} active={loading} />
               <OptionsBar task={task} options={options} onChange={setOptions} />
-              {(loading || transcript || error) && (
+              {(loading || transcript || savedId || error) && (
                 <TranscriptOutput transcript={transcript} status={status} error={error} loading={loading} savedId={savedId} />
               )}
             </div>
           )}
 
-          {activeTab === 'live' && <LiveTranscription liveTranscribe={liveTranscribe} isBlocked={false} />}
+          {activeTab === 'live' && <LiveTranscription liveTranscribe={liveTranscribe} isBlocked={speech === 'offline'} />}
 
           <div className="capture-signal" aria-hidden="true">
             <Activity size={14} />
@@ -127,6 +142,8 @@ function RequireOnboarding({ children }) {
 }
 
 function Shell({ children }) {
+  const { pathname } = useLocation()
+  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   return (
     <div className="min-h-screen flex flex-col app-backdrop" style={{ background: 'var(--bg)' }}>
       <div className="ambient-grid" aria-hidden="true" />

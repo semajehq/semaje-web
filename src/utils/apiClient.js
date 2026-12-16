@@ -21,12 +21,18 @@ async function refreshAccess() {
   const refreshToken = getRefreshToken()
   if (!refreshToken) return false
   const res = await fetch('/api/auth/refresh', {
+    signal: AbortSignal.timeout(10000),
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refreshToken }),
   })
-  if (!res.ok) { clearTokens(); return false }
+  if (getRefreshToken() !== refreshToken) return false
+  if (!res.ok) {
+    if ([400, 401, 403].includes(res.status)) clearTokens()
+    return false
+  }
   const data = await res.json()
+  if (getRefreshToken() !== refreshToken) return false
   setTokens({ accessToken: data.accessToken })
   return true
 }
@@ -47,6 +53,21 @@ async function json(res) {
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.error || `Server error ${res.status}`)
   return data
+}
+
+// The same web image can sit in front of either deployment mode.
+export async function platformStatus() {
+  const data = await json(await fetch('/api/health', {
+    cache: 'no-store', signal: AbortSignal.timeout(10000),
+  }))
+  if (data.ok !== true || !['single-user', 'local-db', 'oidc'].includes(data.mode)) {
+    throw new Error('Invalid workspace configuration')
+  }
+  const loaded = Object.values(data.stt?.engines || {}).some(engine => engine?.ready)
+  return {
+    authRequired: data.mode !== 'single-user',
+    speech: !data.stt?.reachable ? 'offline' : loaded ? 'ready' : 'loading',
+  }
 }
 
 // ── Auth ─────────────────────────────────────────────────────
@@ -77,7 +98,7 @@ export async function acceptInvite(token, password, displayName) {
   return data
 }
 
-export async function me() { return json(await api('/api/me')) }
+export async function me() { return json(await api('/api/me', { signal: AbortSignal.timeout(15000) })) }
 
 // ── Library ──────────────────────────────────────────────────
 export async function listTranscripts({ q = '', limit = 20, offset = 0 } = {}) {
@@ -194,7 +215,13 @@ export async function removeGlossaryTerm(id) {
   return json(await api(`/api/glossary/${id}`, { method: 'DELETE' }))
 }
 
-export function exportUrl(id, format) { return `/api/transcripts/${id}/export/${format}` }
+export async function exportTranscript(id, format) {
+  const res = await api(`/api/transcripts/${encodeURIComponent(id)}/export/${encodeURIComponent(format)}`)
+  if (!res.ok) await json(res)
+  const disposition = res.headers.get('content-disposition') || ''
+  const filename = disposition.match(/filename="([\w.-]+)"/i)?.[1] || `transcript.${format}`
+  return { filename, blob: await res.blob() }
+}
 
 export async function createShare(id, expiresInDays) {
   return (await json(await api(`/api/transcripts/${id}/shares`, {

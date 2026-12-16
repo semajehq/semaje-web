@@ -5,8 +5,7 @@ FROM node:22-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
-ARG VITE_AUTH_MODE=single-user
-ENV VITE_AUTH_MODE=$VITE_AUTH_MODE
+
 COPY . .
 RUN npm run build
 

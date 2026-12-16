@@ -4,16 +4,11 @@ import { Mic, Square, Copy, Check, Download, Trash2, Loader2, AlertTriangle } fr
 export default function LiveTranscription({ liveTranscribe, isBlocked }) {
   const { isRecording, isProcessing, segments, error, startRecording, stopRecording, clearSegments } = liveTranscribe
   const [copied, setCopied] = useState(false)
-  const [localError, setLocalError] = useState('')
 
   const fullText = segments.filter(s => s.status === 'done').map(s => s.text).join('\n\n')
 
   const handleStart = () => {
-    if (isBlocked) {
-      setLocalError('Please enter your direct-mode key above before recording.')
-      return
-    }
-    setLocalError('')
+    if (isBlocked) return
     startRecording()
   }
 
@@ -33,7 +28,7 @@ export default function LiveTranscription({ liveTranscribe, isBlocked }) {
     URL.revokeObjectURL(url)
   }
 
-  const displayError = error || localError
+  const displayError = error || (isBlocked ? 'The speech service is offline. Try again when it reconnects.' : '')
 
   return (
     <div className="rounded-xl border overflow-hidden" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
@@ -119,7 +114,7 @@ export default function LiveTranscription({ liveTranscribe, isBlocked }) {
         <div className="flex flex-col items-center gap-4 py-12">
           <button
             onClick={handleStart}
-            disabled={isRecording}
+            disabled={isBlocked}
             className="w-20 h-20 rounded-full flex items-center justify-center transition-all hover:scale-105 active:scale-95"
             style={{
               background: 'rgba(var(--accent-rgb),0.06)',
@@ -181,6 +176,7 @@ export default function LiveTranscription({ liveTranscribe, isBlocked }) {
             <div className="pt-3 flex justify-center border-t" style={{ borderColor: 'var(--border)' }}>
               <button
                 onClick={handleStart}
+                disabled={isBlocked}
                 className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-mono border transition-all"
                 style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
               >

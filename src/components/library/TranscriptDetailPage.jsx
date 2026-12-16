@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import {
-  createShare, deleteTranscript, exportUrl, getTranscript, getTranscriptAudio,
+  createShare, deleteTranscript, exportTranscript, getTranscript, getTranscriptAudio,
   createActionItem, deliverTranscript, getIntegrations,
   listGlossary, listTranscriptRevisions, removeGlossaryTerm, renameTranscriptSpeaker,
   saveGlossaryTerm, updateTranscript,
@@ -116,6 +116,19 @@ export default function TranscriptDetailPage() {
     if (!audioRef.current) return
     audioRef.current.currentTime = Number(seconds) || 0
     audioRef.current.play().catch(() => {})
+  }
+
+  const download = async format => {
+    setError('')
+    try {
+      const { filename, blob } = await exportTranscript(id, format)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (err) { setError(err.message) }
   }
 
   const copy = async () => {
@@ -241,7 +254,7 @@ export default function TranscriptDetailPage() {
           </div>}
           <div className="export-menu">
             {['txt', 'md', 'json', 'actions.csv', 'srt', 'vtt'].map(format => (
-              <a key={format} href={exportUrl(id, format)} download title={`Export ${format.toUpperCase()}`}>{format}</a>
+              <button type="button" key={format} onClick={() => download(format)} title={`Export ${format.toUpperCase()}`}>{format}</button>
             ))}
           </div>
           <button className="icon-button danger p-2.5" onClick={remove} title="Delete transcript"><Trash2 size={16} /></button>

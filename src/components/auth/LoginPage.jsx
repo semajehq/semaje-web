@@ -1,5 +1,5 @@
 import { useState, useContext } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { Navigate, useNavigate, useLocation } from 'react-router-dom'
 import { AppContext } from '../../context/AppContext'
 import { login, register } from '../../utils/apiClient'
 
@@ -19,11 +19,7 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  if (!authRequired) {
-    // single-user deploys have no login
-    navigate('/', { replace: true })
-    return null
-  }
+  if (!authRequired) return <Navigate to="/" replace />
 
   const submit = async (e) => {
     e.preventDefault()
