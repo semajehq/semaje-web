@@ -1,5 +1,6 @@
 // semaje platform API client — token custody + library/jobs/share calls.
 // The single HTTP client for the web app.
+import { UNREACHABLE, UNREACHABLE_MESSAGE, classifyResponse } from './serviceStatus.js'
 
 const ACCESS_KEY = 'semaje_access_token'
 const REFRESH_KEY = 'semaje_refresh_token'
@@ -36,7 +37,14 @@ export async function api(path, opts = {}, retried = false) {
   const headers = { ...(opts.headers || {}) }
   const token = getAccessToken()
   if (token) headers['Authorization'] = `Bearer ${token}`
-  const res = await fetch(path, { ...opts, headers })
+  let res
+  try {
+    res = await fetch(path, { ...opts, headers })
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error
+    // The browser never reached a server: API down, no network, or CORS/DNS failure.
+    throw new ApiError(UNREACHABLE_MESSAGE, { code: UNREACHABLE, cause: error })
+  }
   if (res.status === 401 && !retried && getRefreshToken()) {
     if (await refreshAccess()) return api(path, opts, true)
   }
@@ -44,9 +52,15 @@ export async function api(path, opts = {}, retried = false) {
 }
 
 async function json(res) {
-  const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || `Server error ${res.status}`)
-  return data
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw errorFor(res.status, data)
+  return data || {}
+}
+
+/** ApiError for a non-OK response, with plain wording and a stable code. */
+export function errorFor(status, data) {
+  const { code, message } = classifyResponse(status, data)
+  return new ApiError(message, { status, code, body: data || {} })
 }
 
 // ── Auth ─────────────────────────────────────────────────────
@@ -272,16 +286,40 @@ export async function retryJob(id) {
   return (await json(await api(`/api/jobs/${id}/retry`, { method: 'POST' }))).job
 }
 
-export async function pollJob(id, { intervalMs = 2000, onProgress } = {}) {
+/** Error pollJob throws when the server stays unreachable while it follows a job. Callers add what they know. */
+export const LOST_CONNECTION_MESSAGE = 'Lost the connection to the server while following this job.'
+
+/**
+ * Poll a job until it ends. A short outage (API restart, proxy hiccup) does not fail the
+ * transcription: up to `maxOutages` consecutive unreachable polls are retried with backoff.
+ */
+export async function pollJob(id, { intervalMs = 2000, onProgress, onOutage, maxOutages = 5, sleep = ms => new Promise(r => setTimeout(r, ms)), fetchJob = getJob } = {}) {
+  let outages = 0
   for (;;) {
-    const job = await getJob(id)
+    let job
+    try {
+      job = await fetchJob(id)
+    } catch (error) {
+      if (error?.code !== UNREACHABLE) throw error
+      outages += 1
+      if (outages > maxOutages) throw new ApiError(LOST_CONNECTION_MESSAGE, { code: 'connection_lost', cause: error })
+      onOutage?.(outages)
+      await sleep(intervalMs * 2 ** (outages - 1))
+      continue
+    }
+    outages = 0
     onProgress?.(job)
     if (['succeeded', 'failed', 'canceled'].includes(job.status)) return job
-    await new Promise(r => setTimeout(r, intervalMs))
+    await sleep(intervalMs)
   }
 }
 
 // ── API keys ─────────────────────────────────────────────────
+// ── Server health (public, no auth) ─────────────────────────
+export async function getHealth({ signal } = {}) {
+  return json(await api('/api/health', { signal, cache: 'no-store' }))
+}
+
 // ── Languages + speech synthesis ────────────────────────────
 let languagesCache = null
 export async function listLanguages() {
@@ -395,8 +433,8 @@ export async function testLlmSettings(config) {
 // ── Meeting bot (contract: semaje services/meeting-bot/contract.md, Public API) ──
 /** Error with the HTTP status and the API's error code, for callers that branch on them. */
 export class ApiError extends Error {
-  constructor(message, { status, code, body } = {}) {
-    super(message)
+  constructor(message, { status, code, body, cause } = {}) {
+    super(message, cause ? { cause } : undefined)
     this.name = 'ApiError'
     this.status = status
     this.code = code
@@ -422,6 +460,8 @@ async function botJson(res) {
   const data = parsed && typeof parsed === 'object' ? parsed : {}
   if (res.ok) return data
   if (res.status === 503 && data.error === 'meeting_bot_not_configured') throw new MeetingBotNotConfiguredError(data)
+  if (!parsed && [502, 503, 504].includes(res.status)) throw errorFor(res.status, null)
+  if (data.error === UNREACHABLE) throw errorFor(res.status, data)
   // The platform sends either a machine code ({error: 'meeting_bot_not_configured'}) or a
   // sentence ({error: 'Run is already complete.'}). Only snake_case values count as codes.
   const errorText = typeof data.error === 'string' ? data.error : undefined

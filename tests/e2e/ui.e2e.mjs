@@ -1,0 +1,286 @@
+// Rendered UI tests: a real Vite dev server + headless Chromium against a mock API
+// that can be healthy, degraded, or not running at all (a refused port).
+//
+//   npm run test:e2e
+//
+// Playwright is not a dependency of this repo. Point PLAYWRIGHT_MODULE at an installed
+// copy (default: the sibling semaje-meeting-bot checkout) and PLAYWRIGHT_BROWSERS_PATH at
+// its browsers. Screenshots go to E2E_SCREENSHOTS (default: os tmpdir).
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { createMockApi, HEALTH } from './mockApi.mjs'
+
+const root = resolve(import.meta.dirname, '../..')
+const pwPath = process.env.PLAYWRIGHT_MODULE || resolve(root, '../semaje-meeting-bot/node_modules/playwright/index.mjs')
+const { chromium } = await import(pathToFileURL(pwPath).href)
+const shots = process.env.E2E_SCREENSHOTS || join(tmpdir(), 'semaje-web-e2e')
+mkdirSync(shots, { recursive: true })
+
+const mock = createMockApi()
+let vite, browser, base, apiPort
+
+before(async () => {
+  apiPort = await mock.start()
+  process.env.SEMAJE_API_URL = `http://127.0.0.1:${apiPort}`
+  const { createServer } = await import(pathToFileURL(resolve(root, 'node_modules/vite/dist/node/index.js')).href)
+  vite = await createServer({ root, configFile: resolve(root, 'vite.config.js'), logLevel: 'error', server: { port: 0, host: '127.0.0.1', strictPort: false } })
+  await vite.listen()
+  base = vite.resolvedUrls.local[0].replace(/\/$/, '')
+  browser = await chromium.launch()
+})
+
+after(async () => {
+  await browser?.close()
+  await vite?.close()
+  await mock.stop()
+})
+
+/** Open a page, collecting uncaught errors and failed stylesheet loads. */
+async function open(path, { width = 1280, height = 900 } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, colorScheme: 'light' })
+  // Skip the theme flash and onboarding; behave like a returning single user.
+  await context.addInitScript(() => localStorage.setItem('theme', 'light'))
+  const page = await context.newPage()
+  const problems = []
+  page.on('pageerror', error => problems.push(`pageerror: ${error.message}`))
+  page.on('requestfailed', req => { if (req.resourceType() === 'stylesheet') problems.push(`css failed: ${req.url()}`) })
+  await page.goto(base + path)
+  return { page, problems, close: () => context.close() }
+}
+
+async function assertStyled(page) {
+  const nav = await page.locator('.site-nav').evaluate(el => getComputedStyle(el).display)
+  assert.equal(nav, 'flex', 'app.css not applied: nav is not a flex row')
+  const font = await page.evaluate(() => getComputedStyle(document.body).fontFamily)
+  assert.match(font, /system-ui|-apple-system/, `unexpected body font: ${font}`)
+}
+
+/** Every visible button and link needs a name a screen reader can say. */
+async function assertNamedControls(page) {
+  const unnamed = await page.evaluate(() => [...document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, [role=combobox]')]
+    .filter(el => el.offsetParent !== null && el.getAttribute('aria-hidden') !== 'true')
+    .filter(el => {
+      const label = el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || el.title
+        || (el.labels && el.labels.length) || el.textContent.trim() || el.getAttribute('placeholder')
+      return !label
+    })
+    .map(el => el.outerHTML.slice(0, 120)))
+  assert.deepEqual(unnamed, [], 'controls without an accessible name')
+}
+
+async function shot(page, name) { await page.waitForTimeout(250); await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true }) }
+
+// ── Offline: the API port is closed ───────────────────────────────────────
+
+test('offline: Transcribe renders, says the server is unreachable, and blocks uploads', async () => {
+  await mock.stop()
+  for (const [label, size] of [['desktop', { width: 1280, height: 900 }], ['mobile', { width: 390, height: 844 }]]) {
+    const { page, problems, close } = await open('/', size)
+    await page.getByRole('alert').filter({ hasText: "Can't reach the Semaje server" }).waitFor()
+    assert.equal(await page.locator('.status-pill').innerText(), 'Server offline')
+    // The dev proxy names the address it tried, so a port mismatch is obvious.
+    assert.match(await page.locator('.notice-hint').innerText(), new RegExp(`127\\.0\\.0\\.1:${apiPort}`))
+    // Language list: an error with retry, never a spinner forever or "auto-detect still works".
+    await page.getByText("The language list can't load while the server is offline.").waitFor()
+    assert.equal(await page.getByText('Loading the language list…').count(), 0)
+    const body = await page.locator('body').innerText()
+    assert.doesNotMatch(body, /auto-detect still works|Local intake online|Self-host ready|1,600\+|api_unreachable/i)
+    assert.equal(await page.getByRole('button', { name: 'Choose a recording' }).isDisabled(), true)
+    await page.getByText('Transcribing needs the Semaje server, and it is offline right now.').waitFor()
+    await page.getByText("Recent transcriptions can't load while the server is offline.").waitFor()
+    // One retry control (the banner), not one per card.
+    assert.equal(await page.getByRole('button', { name: 'Try again' }).count(), 1)
+    await assertStyled(page)
+    await assertNamedControls(page)
+    if (label === 'mobile') {
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      assert.ok(overflow <= 1, `horizontal overflow on mobile: ${overflow}px`)
+    }
+    await shot(page, `offline-transcribe-${label}`)
+    assert.deepEqual(problems, [])
+    await close()
+  }
+})
+
+test('offline: More options never shows a raw error code', async () => {
+  const { page, problems, close } = await open('/')
+  await page.locator('.status-pill', { hasText: 'Server offline' }).waitFor()
+  await page.getByText('More options').click()
+  await page.getByText("The list of output types can't load while the server is offline.").waitFor()
+  const body = await page.locator('body').innerText()
+  assert.doesNotMatch(body, /api_unreachable|Server error \d|\b50[234]\b/)
+  // The banner is the one place to retry.
+  assert.equal(await page.getByRole('button', { name: 'Try again' }).count(), 1)
+  await shot(page, 'offline-more-options-desktop')
+  assert.deepEqual(problems, [])
+  await close()
+})
+
+test('offline: Library shows a load error, not an empty library, and disables search', async () => {
+  for (const [label, size] of [['desktop', { width: 1280, height: 900 }], ['mobile', { width: 390, height: 844 }]]) {
+    const { page, problems, close } = await open('/library', size)
+    await page.getByText("Your transcripts can't load while the server is offline.").waitFor()
+    assert.equal(await page.getByText('Your Library is empty').count(), 0)
+    assert.equal(await page.getByText('No transcripts match').count(), 0)
+    assert.equal(await page.getByRole('searchbox', { name: 'Search transcripts' }).isDisabled(), true)
+    // Ask is folded away and cannot be submitted.
+    assert.equal(await page.locator('.ask-panel').getAttribute('open'), null)
+    await page.locator('.ask-panel > summary').click()
+    assert.equal(await page.getByRole('button', { name: 'Ask', exact: true }).isDisabled(), true)
+    await assertStyled(page)
+    await assertNamedControls(page)
+    await shot(page, `offline-library-${label}`)
+    assert.deepEqual(problems, [])
+    await close()
+  }
+})
+
+test('offline: Meetings explains the outage instead of a blank or empty notebook', async () => {
+  const { page, problems, close } = await open('/meetings')
+  await page.getByText("Meeting transcripts can't load while the server is offline.").waitFor()
+  await page.getByText("The meeting bot can't be checked or invited while the server is offline.").waitFor()
+  assert.equal(await page.getByText('No meeting transcripts yet').count(), 0)
+  assert.equal(await page.getByRole('searchbox', { name: 'Search meetings' }).isDisabled(), true)
+  assert.equal(await page.getByText(/^(Sales|Customer calls|Research)$/).count(), 0, 'decorative channel filters are gone')
+  await assertNamedControls(page)
+  await shot(page, 'offline-meetings-desktop')
+  assert.deepEqual(problems, [])
+  await close()
+})
+
+test('offline: Settings shows a load error and no fake member count or live forms', async () => {
+  const { page, problems, close } = await open('/settings/platform')
+  await page.getByText("Workspace settings can't load while the server is offline.").waitFor()
+  assert.equal(await page.getByRole('heading', { name: 'Settings', level: 1 }).count(), 1)
+  assert.equal(await page.getByText('Operations console').count(), 0)
+  assert.equal(await page.getByRole('textbox', { name: 'Email to invite' }).count(), 0)
+  await assertNamedControls(page)
+  await shot(page, 'offline-settings-desktop')
+  assert.deepEqual(problems, [])
+  await close()
+})
+
+test('offline: other routes render without crashing', async () => {
+  for (const path of ['/settings/models', '/settings/intelligence', '/settings/api-keys', '/settings/integrations', '/settings/observability', '/onboarding']) {
+    const { page, problems, close } = await open(path)
+    await page.locator('.status-pill', { hasText: 'Server offline' }).waitFor()
+    await page.waitForTimeout(300)
+    assert.equal(await page.getByText('This screen hit a problem').count(), 0, `${path} crashed`)
+    assert.deepEqual(problems, [], path)
+    await close()
+  }
+})
+
+// ── Degraded and healthy: the API answers ─────────────────────────────────
+
+test('recovers on its own when the server comes back', async () => {
+  const { page, problems, close } = await open('/')
+  await page.locator('.status-pill', { hasText: 'Server offline' }).waitFor()
+  await mock.start(apiPort)
+  await page.getByRole('button', { name: 'Try again' }).first().click()
+  await page.locator('.status-pill', { hasText: 'Ready' }).waitFor()
+  assert.equal(await page.getByText("Can't reach the Semaje server").count(), 0)
+  // The screen reloads what failed, without another click.
+  await page.getByRole('combobox', { name: 'Language spoken' }).waitFor()
+  await page.getByText('Nothing here yet').waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Choose a recording' }).isDisabled(), false)
+  assert.deepEqual(problems, [])
+  await close()
+})
+
+test('healthy, Whisper only: counts are honest and a language with no engine cannot be uploaded', async () => {
+  mock.state.health = HEALTH.whisperOnly
+  const { page, problems, close } = await open('/')
+  await page.locator('.status-pill', { hasText: 'Ready' }).waitFor()
+  assert.match(await page.locator('.status-pill').getAttribute('title'), /Whisper \(base\).*Read-aloud is not available/)
+  await page.getByText(/2 of 1,693 listed languages can be transcribed on this server/).waitFor()
+  const choose = page.getByRole('button', { name: 'Choose a recording' })
+  assert.equal(await choose.isDisabled(), false)
+
+  // Keyboard-only: type, arrow, Enter.
+  const combo = page.getByRole('combobox', { name: 'Language spoken' })
+  await combo.focus()
+  await combo.fill('gikuyu')
+  await page.keyboard.press('Enter')
+  await page.getByText(/Kikuyu is in the language list, but this server has no speech engine installed for it/).waitFor()
+  assert.equal(await choose.isDisabled(), true)
+  await page.getByText("This server can't transcribe Kikuyu yet: no speech engine for it is installed.").waitFor()
+  await shot(page, 'healthy-kikuyu-unavailable-desktop')
+
+  await combo.focus()
+  await combo.fill('kiswahili')
+  await page.keyboard.press('Enter')
+  await page.getByText('Transcribed with Whisper.').waitFor()
+  assert.equal(await choose.isDisabled(), false)
+  // Only installed engines are offered.
+  await page.getByText('More options').click()
+  assert.equal(await page.getByText('Omnilingual').count(), 0)
+  await assertStyled(page)
+  await assertNamedControls(page)
+  await shot(page, 'healthy-transcribe-desktop')
+  assert.deepEqual(problems, [])
+  await close()
+})
+
+test('degraded: speech engine down shows a warning but still allows queuing', async () => {
+  mock.state.health = HEALTH.speechOffline
+  const { page, problems, close } = await open('/', { width: 390, height: 844 })
+  await page.locator('.status-pill', { hasText: 'Speech engine offline' }).waitFor()
+  await page.getByText(/speech recognition service is not answering/).waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Choose a recording' }).isDisabled(), false)
+  await shot(page, 'degraded-speech-offline-mobile')
+  assert.deepEqual(problems, [])
+  await close()
+  mock.state.health = HEALTH.whisperOnly
+})
+
+test('healthy: an empty Library says so and points to Transcribe; a search with no hits says that instead', async () => {
+  mock.state.transcripts = []
+  const { page, problems, close } = await open('/library')
+  await page.getByText('Your Library is empty').waitFor()
+  assert.equal(await page.getByRole('link', { name: 'Transcribe a recording' }).count(), 1)
+  assert.equal(await page.getByRole('searchbox', { name: 'Search transcripts' }).isDisabled(), false)
+  await page.getByRole('searchbox', { name: 'Search transcripts' }).fill('budget')
+  await page.getByText('No transcripts match').waitFor()
+  assert.equal(await page.getByText('Your Library is empty').count(), 0)
+  await shot(page, 'healthy-library-empty-desktop')
+  assert.deepEqual(problems, [])
+  await close()
+})
+
+// ── Interrupted uploads: what the page may and may not claim ──────────────
+
+async function pickFile(page) {
+  await page.locator('input[type=file]').setInputFiles({ name: 'sample.wav', mimeType: 'audio/wav', buffer: Buffer.alloc(2048) })
+}
+
+test('connection drops before the server acknowledges the upload: "may not have been saved"', async () => {
+  mock.state.ingest = 'drop'
+  const { page, problems, close } = await open('/')
+  await page.locator('.status-pill', { hasText: 'Ready' }).waitFor()
+  await pickFile(page)
+  await page.getByText(/never confirmed it received the recording, so it may not have been saved/).waitFor()
+  assert.equal(await page.getByText(/accepted this recording/).count(), 0)
+  assert.equal(await page.getByText(/safe/i).count(), 0)
+  assert.deepEqual(problems, [])
+  await close()
+  mock.state.ingest = 'accept'
+})
+
+test('connection drops after the server accepted a job: last known state, no promise', { timeout: 120_000 }, async () => {
+  mock.state.jobPoll = 'down'
+  const { page, problems, close } = await open('/')
+  await page.locator('.status-pill', { hasText: 'Ready' }).waitFor()
+  await pickFile(page)
+  // 5 retries with backoff (2+4+8+16+32 s) before giving up.
+  await page.getByText(/The server accepted this recording, then the connection dropped. Its last known state was "transcribing · 40%"/).waitFor({ timeout: 90_000 })
+  assert.equal(await page.getByText(/safe|will finish/i).count(), 0)
+  await shot(page, 'job-connection-lost-desktop')
+  assert.deepEqual(problems, [])
+  await close()
+  mock.state.jobPoll = 'normal'
+})

@@ -1,5 +1,6 @@
 import { createContext, useState, useEffect, useCallback, useMemo } from 'react'
 import { me, clearTokens, getRefreshToken } from '../utils/apiClient'
+import { useServiceStatus } from '../hooks/useServiceStatus'
 
 export const AppContext = createContext(null)
 
@@ -25,7 +26,7 @@ function readOnboarding() {
 
 export function AppProvider({ children }) {
   const [theme, setTheme] = useState(() =>
-    localStorage.getItem('theme') || 'dark'
+    localStorage.getItem('theme') || (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
   )
   const [onboarding, setOnboarding] = useState(readOnboarding)
 
@@ -62,8 +63,10 @@ export function AppProvider({ children }) {
     localStorage.setItem(ONBOARDING_KEY, JSON.stringify(onboarding))
   }, [onboarding])
 
+  const server = useServiceStatus()
+
   const toggleTheme = () => setTheme(t => t === 'dark' ? 'light' : 'dark')
-  const workspaceName = onboarding.workspaceName || (authRequired ? 'Team workspace' : 'Self-host workspace')
+  const workspaceName = onboarding.workspaceName || (authRequired ? 'Team workspace' : 'My workspace')
   const account = useMemo(() => ({
     workspaceName,
     mode: authRequired ? 'team' : 'single-user',
@@ -74,7 +77,7 @@ export function AppProvider({ children }) {
     <AppContext.Provider value={{
       theme, toggleTheme,
       user, setUser, authReady, authRequired, signOut,
-      onboarding, completeOnboarding, resetOnboarding, account,
+      onboarding, completeOnboarding, resetOnboarding, account, server,
     }}>
       {children}
     </AppContext.Provider>

@@ -1,101 +1,113 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Languages } from 'lucide-react'
-import { listLanguages } from '../utils/apiClient'
+import { useId, useMemo, useRef, useState } from 'react'
+import { ChevronDown, Search } from 'lucide-react'
+import { ErrorState, Loading } from './ui/States'
+import { catalogSummary, languageAvailability, searchLanguages } from '../utils/serviceStatus'
+import { findLanguage } from '../hooks/useLanguageCatalog'
 
-const ENGINES = [
-  { id: 'auto', label: 'Auto', hint: 'Best engine per language' },
-  { id: 'whisper', label: 'Whisper', hint: '99 languages, word timing' },
-  { id: 'omnilingual', label: 'Omnilingual', hint: '1,600+ languages' },
-]
+const AUTO = { code: '', name: 'Detect automatically' }
 
-function matches(lang, needle) {
-  if (!needle) return true
-  const n = needle.toLowerCase()
-  return lang.name.toLowerCase().includes(n) || lang.code.toLowerCase().startsWith(n)
-    || lang.iso1 === n || lang.whisper === n || (lang.aliases || []).some(a => a.toLowerCase().includes(n))
-}
-
-export default function LanguagePicker({ language, onLanguage, engine, onEngine, disabled }) {
-  const [catalog, setCatalog] = useState(null)
+/**
+ * Spoken-language chooser. Keyboard: type to filter, ↑/↓ to move, Enter to choose, Esc to close.
+ * It never claims more than the server reports: each language shows whether it can be
+ * transcribed here, and the list says how many of the listed languages that is.
+ */
+export default function LanguagePicker({ languages, language, onLanguage, canAutoDetect, disabled }) {
+  const { catalog, error, loading, reload } = languages
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
-  const [loadError, setLoadError] = useState('')
+  const [active, setActive] = useState(0)
+  const inputRef = useRef(null)
+  const id = useId()
+  const listId = `${id}-list`
+  const hintId = `${id}-hint`
 
-  useEffect(() => {
-    listLanguages().then(setCatalog).catch(err => setLoadError(err.message))
-  }, [])
+  const selected = findLanguage(catalog, language)
+  const summary = catalogSummary(catalog)
+  const options = useMemo(() => {
+    const found = searchLanguages(catalog?.languages, query, 60)
+    return canAutoDetect && !query ? [AUTO, ...found] : found
+  }, [catalog, query, canAutoDetect])
 
-  const selected = useMemo(
-    () => catalog?.languages.find(l => l.code === language || l.whisper === language || l.iso1 === language) || null,
-    [catalog, language],
-  )
-  const results = useMemo(
-    () => (catalog?.languages || []).filter(l => matches(l, query)).slice(0, 60),
-    [catalog, query],
-  )
+  if (loading) return <div className="field"><span className="field-label">Language spoken</span><Loading label="Loading the language list…" /></div>
+  if (error) {
+    return (
+      <div className="field">
+        <span className="field-label">Language spoken</span>
+        <ErrorState error={error} what="The language list" onRetry={reload} compact />
+      </div>
+    )
+  }
 
-  const routeLabel = selected
-    ? (selected.engines.includes('whisper') && selected.whisperStrong ? 'Whisper' : selected.engines.includes('omnilingual') ? 'Omnilingual' : selected.engines[0] || 'unavailable')
-    : 'auto-detect'
+  const choose = option => {
+    onLanguage(option.code)
+    setOpen(false)
+    setQuery('')
+  }
+  const onKeyDown = event => {
+    if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); setActive(i => Math.min(i + 1, options.length - 1)) }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); setActive(i => Math.max(i - 1, 0)) }
+    else if (event.key === 'Enter' && open && options[active]) { event.preventDefault(); choose(options[active]) }
+    else if (event.key === 'Escape') { setOpen(false); setQuery('') }
+  }
+
+  const availability = languageAvailability(selected)
+  const shown = selected ? selected.name : canAutoDetect ? AUTO.name : ''
 
   return (
-    <div className="language-picker">
-      <div className="field-label flex items-center gap-2"><Languages size={13} /> Spoken language</div>
-      <div className="flex flex-wrap gap-2 items-start">
-        <div className="relative flex-1 min-w-[14rem]">
-          <input
-            className="w-full px-3 py-2 rounded-lg border text-sm"
-            style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
-            placeholder={catalog ? `Auto-detect, or search ${catalog.total.toLocaleString()} languages` : 'Loading languages...'}
-            value={open ? query : (selected ? `${selected.name} · ${selected.code}` : '')}
-            onFocus={() => { setOpen(true); setQuery('') }}
-            onBlur={() => setTimeout(() => setOpen(false), 150)}
-            onChange={e => setQuery(e.target.value)}
-            disabled={disabled || !catalog}
-            aria-label="Spoken language"
-            role="combobox"
-            aria-expanded={open}
-          />
-          {open && catalog && (
-            <ul className="absolute z-20 mt-1 w-full max-h-72 overflow-auto rounded-lg border text-sm shadow-lg"
-              style={{ borderColor: 'var(--border)', background: 'var(--surface)' }} role="listbox">
-              <li>
-                <button type="button" className="w-full text-left px-3 py-2 hover:opacity-80"
-                  onMouseDown={() => { onLanguage(''); setOpen(false) }}>
-                  Auto-detect <span className="muted text-xs">(Whisper identifies the language)</span>
-                </button>
-              </li>
-              {results.map(l => (
-                <li key={l.code}>
-                  <button type="button" className="w-full text-left px-3 py-2 flex justify-between gap-3 hover:opacity-80"
-                    onMouseDown={() => { onLanguage(l.code); setOpen(false) }} role="option" aria-selected={l.code === language}>
-                    <span>{l.name}</span>
-                    <span className="muted text-xs font-mono">{l.code}{l.engines.length === 0 ? ' · no engine' : ''}</span>
-                  </button>
+    <div className="field">
+      <label className="field-label" htmlFor={id}>Language spoken</label>
+      <div className="combo">
+        <Search size={15} className="combo-icon" aria-hidden="true" />
+        <input
+          ref={inputRef}
+          id={id}
+          className="combo-input"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-describedby={hintId}
+          aria-activedescendant={open && options[active] ? `${id}-opt-${active}` : undefined}
+          placeholder={canAutoDetect ? 'Detect automatically' : 'Choose a language'}
+          value={open ? query : shown}
+          disabled={disabled}
+          onFocus={() => { setOpen(true); setQuery(''); setActive(0) }}
+          onBlur={() => setTimeout(() => setOpen(false), 120)}
+          onChange={event => { setQuery(event.target.value); setActive(0); setOpen(true) }}
+          onKeyDown={onKeyDown}
+        />
+        <ChevronDown size={15} className="combo-caret" aria-hidden="true" />
+        {open && (
+          <ul id={listId} className="combo-list" role="listbox" aria-label="Languages">
+            {options.map((option, index) => {
+              const runnable = option === AUTO || (option.engines || []).length > 0
+              return (
+                <li
+                  key={option.code || 'auto'}
+                  id={`${id}-opt-${index}`}
+                  role="option"
+                  aria-selected={option.code === (selected?.code || '')}
+                  className={`combo-option ${index === active ? 'is-active' : ''} ${runnable ? '' : 'is-unavailable'}`}
+                  onMouseDown={event => { event.preventDefault(); choose(option) }}
+                  onMouseEnter={() => setActive(index)}
+                >
+                  <span>{option.name}</span>
+                  <small>{option === AUTO ? 'Whisper guesses the language' : runnable ? '' : 'Not installed here'}</small>
                 </li>
-              ))}
-              {results.length === 0 && <li className="px-3 py-2 muted">No language matches “{query}”.</li>}
-            </ul>
-          )}
-        </div>
-        <div className="flex gap-1" role="radiogroup" aria-label="Recognition engine">
-          {ENGINES.map(e => (
-            <button key={e.id} type="button" title={e.hint} disabled={disabled}
-              onClick={() => onEngine(e.id)} role="radio" aria-checked={engine === e.id}
-              className="px-3 py-2 rounded-lg text-xs font-mono border"
-              style={{
-                borderColor: engine === e.id ? 'var(--accent)' : 'var(--border)',
-                color: engine === e.id ? 'var(--accent)' : 'var(--muted)',
-                background: 'var(--surface)',
-              }}>
-              {e.label}
-            </button>
-          ))}
-        </div>
+              )
+            })}
+            {!options.length && <li className="combo-empty" role="option" aria-disabled="true" aria-selected="false">No language called “{query}”. Try another spelling or its code.</li>}
+          </ul>
+        )}
       </div>
-      <p className="text-xs muted mt-1">
-        {loadError ? `Language list unavailable (${loadError}); auto-detect still works.`
-          : engine === 'auto' ? `Routing: ${routeLabel}` : `Forced engine: ${engine}`}
+      <p id={hintId} className={`field-hint ${selected && !availability.transcribe ? 'is-warning' : ''}`}>
+        {selected && !availability.transcribe
+          ? `${selected.name} is in the language list, but this server has no speech engine installed for it, so it can't be transcribed here yet.`
+          : selected
+            ? `${availability.label}.`
+            : canAutoDetect
+              ? `Pick the language if you know it; detection only works for languages Whisper knows. ${summary.transcribable.toLocaleString()} of ${summary.listed.toLocaleString()} listed languages can be transcribed on this server.`
+              : `Choose the language. ${summary.transcribable.toLocaleString()} of ${summary.listed.toLocaleString()} listed languages can be transcribed on this server.`}
       </p>
     </div>
   )

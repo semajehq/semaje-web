@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { useTaskCatalog } from '../hooks/useTaskCatalog'
 import { groupTasks } from '../utils/tasks'
+import { ErrorState, Loading } from './ui/States'
 
 const TASK_ICONS = {
   transcription: FileText,
@@ -29,8 +30,8 @@ export default function TaskSelector({ task, onTaskChange }) {
   const [open, setOpen] = useState(false)
   const { tasks, categories: CATEGORIES, error } = useTaskCatalog()
   const CurrentIcon = TASK_ICONS[task] || FileText
-  if (error) return <div className="error-banner">{error}</div>
-  if (!tasks) return <div className="text-xs muted">Loading tasks…</div>
+  if (error) return <ErrorState error={error} what="The list of output types" compact />
+  if (!tasks) return <Loading label="Loading output types…" />
   const current = tasks[task] || Object.values(tasks)[0]
   const grouped = groupTasks(tasks)
 

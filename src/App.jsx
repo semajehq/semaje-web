@@ -1,17 +1,9 @@
-import { useState, useContext } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, useLocation, Link } from 'react-router-dom'
-import { Activity, FileAudio, FolderInput, Puzzle, Radio, TerminalSquare } from 'lucide-react'
+import { Component, useContext, useEffect } from 'react'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { AppContext, AppProvider } from './context/AppContext'
 import Header from './components/Header'
-import Instructions from './components/Instructions'
-import TabSwitcher from './components/TabSwitcher'
-import TaskSelector from './components/TaskSelector'
-import DropZone from './components/DropZone'
-import OptionsBar from './components/OptionsBar'
-import LanguagePicker from './components/LanguagePicker'
-import TranscriptOutput from './components/TranscriptOutput'
-import LiveTranscription from './components/LiveTranscription'
 import Footer from './components/Footer'
+import { ServerNotice } from './components/ui/States'
 import LoginPage from './components/auth/LoginPage'
 import InviteAcceptPage from './components/auth/InviteAcceptPage'
 import LibraryPage from './components/library/LibraryPage'
@@ -25,88 +17,28 @@ import IntegrationsPage from './components/settings/IntegrationsPage'
 import ObservabilityPage from './components/settings/ObservabilityPage'
 import MeetingsPage from './components/meetings/MeetingsPage'
 import OnboardingPage from './components/onboarding/OnboardingPage'
-import CaptureActivity from './components/capture/CaptureActivity'
-import { useTranscribe } from './hooks/useTranscribe'
-import { useRealtimeTranscribe } from './hooks/useRealtimeTranscribe'
+import TranscribeScreen from './components/capture/TranscribeScreen'
 
-function TranscribeScreen() {
-  const { account } = useContext(AppContext)
-  const {
-    transcript, status, error, loading, task, changeTask, options, setOptions,
-    handleFile, savedId, jobId, language, setLanguage, engine, setEngine,
-  } = useTranscribe()
-  const realtimeLive = useRealtimeTranscribe()
-
-  const [activeTab, setActiveTab] = useState('upload')
-
-  const liveTranscribe = {
-    isRecording: realtimeLive.isRecording,
-    isProcessing: false,
-    segments: realtimeLive.segments,
-    error: realtimeLive.error,
-    savedId: realtimeLive.savedId,
-    startRecording: () => realtimeLive.start({ mode: 'dictation', title: `${account.workspaceName} dictation`, language }),
-    stopRecording: realtimeLive.stop,
-    clearSegments: realtimeLive.clear,
-  }
-
-  const handleTabChange = (tab) => {
-    if (tab !== 'live' && liveTranscribe.isRecording) liveTranscribe.stopRecording()
-    setActiveTab(tab)
-  }
-
-  return (
-    <main className="capture-page flex-1 w-full max-w-[90rem] mx-auto px-4 sm:px-6 py-6 lg:py-8">
-      <header className="capture-mast reveal-in">
-        <div>
-          <p className="eyebrow">{account.workspaceName}</p>
-          <h1>Capture desk</h1>
-        </div>
-        <div className="capture-health"><span /> Local intake online</div>
-      </header>
-
-      <div className="capture-lanes reveal-in stagger-1" aria-label="Available capture lanes">
-        <div className="capture-lane is-current"><FileAudio size={17} /><span>File</span><b>Drop or browse</b></div>
-        <div className="capture-lane"><FolderInput size={17} /><span>Watch folder</span><b>data/watch</b></div>
-        <div className="capture-lane"><TerminalSquare size={17} /><span>API</span><b>/api/ingest</b></div>
-        <button className="capture-lane" onClick={() => handleTabChange('live')}><Radio size={17} /><span>Live</span><b>Realtime mic</b></button>
-        <Link className="capture-lane" to="/settings/integrations"><Puzzle size={17} /><span>Extension</span><b>Browser fields</b></Link>
-      </div>
-
-      <section className="capture-console reveal-in stagger-2">
-        <div className="capture-workbench">
-          <div className="capture-workbench-head">
-            <div>
-              <p className="eyebrow">New capture</p>
-              <h2>{activeTab === 'live' ? 'Live microphone' : 'Recording intake'}</h2>
-            </div>
-            <TabSwitcher activeTab={activeTab} onChange={handleTabChange} />
+/** A bug in one screen shows a message and a way out instead of a blank page. */
+class ScreenBoundary extends Component {
+  constructor(props) { super(props); this.state = { error: null } }
+  static getDerivedStateFromError(error) { return { error } }
+  componentDidCatch(error, info) { console.error('[semaje-web] screen crashed', error, info?.componentStack) }
+  componentDidUpdate(prev) { if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null }) }
+  render() {
+    if (!this.state.error) return this.props.children
+    return (
+      <main className="page">
+        <div className="state-card tone-error" role="alert">
+          <div className="state-copy">
+            <strong>This screen hit a problem</strong>
+            <p>Something in the app went wrong while showing this page. Reloading usually fixes it; if it keeps happening, the browser console has the details.</p>
           </div>
-
-          {activeTab === 'upload' && (
-            <div className="capture-controls">
-              <TaskSelector task={task} onTaskChange={changeTask} />
-              <LanguagePicker language={language} onLanguage={setLanguage} engine={engine} onEngine={setEngine} disabled={loading} />
-              <DropZone onFile={handleFile} disabled={loading} active={loading} />
-              <OptionsBar task={task} options={options} onChange={setOptions} />
-              {(loading || transcript || error) && (
-                <TranscriptOutput transcript={transcript} status={status} error={error} loading={loading} savedId={savedId} />
-              )}
-            </div>
-          )}
-
-          {activeTab === 'live' && <LiveTranscription liveTranscribe={liveTranscribe} isBlocked={false} />}
-
-          <div className="capture-signal" aria-hidden="true">
-            <Activity size={14} />
-            <div>{[24, 58, 36, 78, 44, 68, 30, 88, 42, 62, 34, 72, 48, 84, 38, 56].map((height, index) => <i key={index} style={{ height: `${height}%` }} />)}</div>
-            <span>QUEUE</span>
-          </div>
+          <button type="button" className="quiet-button" onClick={() => window.location.reload()}>Reload</button>
         </div>
-        <CaptureActivity activeJobId={jobId} />
-      </section>
-    </main>
-  )
+      </main>
+    )
+  }
 }
 
 function RequireAuth({ children }) {
@@ -117,22 +49,20 @@ function RequireAuth({ children }) {
   return children
 }
 
-function RequireOnboarding({ children }) {
-  const { onboarding } = useContext(AppContext)
-  const location = useLocation()
-  if (!onboarding.completed && location.pathname !== '/onboarding') {
-    return <Navigate to="/onboarding" state={{ from: location }} replace />
-  }
-  return children
-}
+// Onboarding is optional: the first visit goes straight to Transcribe.
+function RequireOnboarding({ children }) { return children }
 
 function Shell({ children }) {
+  const { pathname } = useLocation()
+  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   return (
-    <div className="min-h-screen flex flex-col app-backdrop" style={{ background: 'var(--bg)' }}>
-      <div className="ambient-grid" aria-hidden="true" />
-      <div className="motion-trace" aria-hidden="true" />
+    <div className="app-shell">
+      <a href="#main" className="skip-link">Skip to content</a>
       <Header />
-      {children}
+      <div id="main" className="app-main" tabIndex={-1}>
+        <ServerNotice />
+        <ScreenBoundary resetKey={pathname}>{children}</ScreenBoundary>
+      </div>
       <Footer />
     </div>
   )
