@@ -197,7 +197,8 @@ test('healthy, Whisper only: counts are honest and a language with no engine can
   const { page, problems, close } = await open('/')
   await page.locator('.status-pill', { hasText: 'Ready' }).waitFor()
   assert.match(await page.locator('.status-pill').getAttribute('title'), /Whisper \(base\).*Read-aloud is not available/)
-  await page.getByText(/2 of 1,693 listed languages can be transcribed on this server/).waitFor()
+  await page.getByText(/Speech recognition is set up for 2 of 1,693 listed languages on this server\. Accuracy varies by language and has been measured for only a few\./).waitFor()
+  assert.equal(await page.getByText(/can be transcribed/).count(), 0, 'no route is described as proven transcription')
   const choose = page.getByRole('button', { name: 'Choose a recording' })
   assert.equal(await choose.isDisabled(), false)
 

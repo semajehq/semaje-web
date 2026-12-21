@@ -90,12 +90,13 @@ export function languageAvailability(lang) {
   return { transcribe: true, label: `Transcribed with ${engines.map(name => ENGINE_NAMES[name] || name).join(' or ')}` }
 }
 
-/** Counts for the language list. "listed" is the catalog; "transcribable" is what this server can run. */
+/** Counts for the language list. "listed" is the catalog; "withEngine" is how many are routed to an installed
+ * recognition engine whose own language list includes them. That is a route, not measured accuracy. */
 export function catalogSummary(catalog) {
   const languages = catalog?.languages || []
   return {
     listed: catalog?.total ?? languages.length,
-    transcribable: languages.filter(lang => (lang.engines || []).length > 0).length,
+    withEngine: languages.filter(lang => (lang.engines || []).length > 0).length,
     withVoice: catalog?.withTts ?? languages.filter(lang => lang.tts?.voices > 0).length,
   }
 }
@@ -142,4 +143,14 @@ export function transcribeFailureMessage({ stage, error, lastJob }) {
     return `The server accepted this recording, then the connection dropped. Its last known state was "${seen}". This page can't follow it any more; check Recent once the server is back to see whether it finished.`
   }
   return error?.message || 'Transcription failed.'
+}
+
+/**
+ * One honest sentence about language coverage: how many listed languages have a recognition engine set
+ * up here (a route), and that accuracy is a separate, mostly unmeasured question.
+ */
+export function coverageSentence({ listed, withEngine }) {
+  const n = withEngine.toLocaleString('en-US'), m = listed.toLocaleString('en-US')
+  if (!withEngine) return `No speech recognition engine is set up for any of the ${m} listed languages yet.`
+  return `Speech recognition is set up for ${n} of ${m} listed languages on this server. Accuracy varies by language and has been measured for only a few.`
 }

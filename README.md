@@ -44,9 +44,12 @@ Rules the screens follow (tested in `tests/serviceStatus.test.js` and `tests/e2e
 
 - A failed load is never shown as an empty list. "Your Library is empty" only appears after a
   successful load with no rows; "No transcripts match" only when filters are on.
-- Language support is reported from what this server can run, never the catalog size: the picker
-  says "N of 1,693 listed languages can be transcribed on this server", and a listed language with
-  no installed engine (for example Kikuyu on a Whisper-only server) blocks the upload and says why.
+- Language support is reported from what this server can route, never the catalog size, and a
+  route is not called accuracy: the picker says "Speech recognition is set up for N of 1,693 listed
+  languages on this server. Accuracy varies by language and has been measured for only a few." N
+  counts languages routed to an installed engine whose own language list includes them. A listed
+  language with no installed engine (for example Kikuyu on a Whisper-only server) blocks the upload
+  and says why.
 - After a dropped connection the app says only what it knows: if the server never returned a
   job, the recording "may not have been saved"; if it did, the page reports the job's last known
   state and does not promise the outcome.

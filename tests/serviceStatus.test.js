@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  UNREACHABLE, UNREACHABLE_MESSAGE, catalogSummary, classifyResponse, isUnreachable, jobStatusLabel,
+  UNREACHABLE, UNREACHABLE_MESSAGE, catalogSummary, classifyResponse, coverageSentence, isUnreachable, jobStatusLabel,
   languageAvailability, searchLanguages, summarizeHealth,
 } from '../src/utils/serviceStatus.js'
 
@@ -93,8 +93,8 @@ const catalog = {
   ],
 }
 
-test('catalog size is never reported as transcribable coverage', () => {
-  assert.deepEqual(catalogSummary(catalog), { listed: 1693, transcribable: 2, withVoice: 0 })
+test('catalog size is never reported as withEngine coverage', () => {
+  assert.deepEqual(catalogSummary(catalog), { listed: 1693, withEngine: 2, withVoice: 0 })
 })
 
 test('a listed language with no engine says so instead of pretending', () => {
@@ -141,4 +141,11 @@ test('real errors keep their own message at either stage', async () => {
   const { transcribeFailureMessage } = await import('../src/utils/serviceStatus.js')
   assert.equal(transcribeFailureMessage({ stage: 'upload', error: new Error('Audio file is empty.') }), 'Audio file is empty.')
   assert.equal(transcribeFailureMessage({ stage: 'job', error: new Error('Transcription failed: model crashed') }), 'Transcription failed: model crashed')
+})
+
+test('coverage wording states a route, never measured accuracy', () => {
+  const text = coverageSentence({ listed: 1693, withEngine: 1674 })
+  assert.equal(text, 'Speech recognition is set up for 1,674 of 1,693 listed languages on this server. Accuracy varies by language and has been measured for only a few.')
+  assert.doesNotMatch(text, /can be transcribed|supports \d|accurate/i)
+  assert.equal(coverageSentence({ listed: 1693, withEngine: 0 }), 'No speech recognition engine is set up for any of the 1,693 listed languages yet.')
 })

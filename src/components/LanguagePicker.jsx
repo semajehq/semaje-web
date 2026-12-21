@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
 import { ErrorState, Loading } from './ui/States'
-import { catalogSummary, languageAvailability, searchLanguages } from '../utils/serviceStatus'
+import { catalogSummary, coverageSentence, languageAvailability, searchLanguages } from '../utils/serviceStatus'
 import { findLanguage } from '../hooks/useLanguageCatalog'
 
 const AUTO = { code: '', name: 'Detect automatically' }
@@ -23,6 +23,7 @@ export default function LanguagePicker({ languages, language, onLanguage, canAut
 
   const selected = findLanguage(catalog, language)
   const summary = catalogSummary(catalog)
+  const coverage = coverageSentence(summary)
   const options = useMemo(() => {
     const found = searchLanguages(catalog?.languages, query, 60)
     return canAutoDetect && !query ? [AUTO, ...found] : found
@@ -106,8 +107,8 @@ export default function LanguagePicker({ languages, language, onLanguage, canAut
           : selected
             ? `${availability.label}.`
             : canAutoDetect
-              ? `Pick the language if you know it; detection only works for languages Whisper knows. ${summary.transcribable.toLocaleString()} of ${summary.listed.toLocaleString()} listed languages can be transcribed on this server.`
-              : `Choose the language. ${summary.transcribable.toLocaleString()} of ${summary.listed.toLocaleString()} listed languages can be transcribed on this server.`}
+              ? `Pick the language if you know it; detection only works for languages Whisper knows. ${coverage}`
+              : `Choose the language. ${coverage}`}
       </p>
     </div>
   )
