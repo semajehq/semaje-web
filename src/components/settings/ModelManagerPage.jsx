@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { AppContext } from '../../context/AppContext'
+import { accuracyEvidence, modelStatus } from '../../utils/modelState'
 import {
   Check, Cpu, Download, Gauge, HardDrive, LoaderCircle, MemoryStick,
   RefreshCw, ServerCog, Trash2, Zap,
@@ -8,9 +10,9 @@ import {
 } from '../../utils/apiClient'
 
 const BACKENDS = [
-  { id: 'faster-whisper', label: 'Whisper', hint: '99 languages · word timing · translation' },
+  { id: 'faster-whisper', label: 'Whisper', hint: '99 languages listed by its authors · word timing · translation' },
   { id: 'whisper.cpp', label: 'whisper.cpp', hint: 'Whisper on Metal/CPU via native binary' },
-  { id: 'omnilingual', label: 'Omnilingual ASR', hint: '1,600+ languages · low-resource coverage' },
+  { id: 'omnilingual', label: 'Omnilingual ASR', hint: 'About 1,600 languages listed by its authors · accuracy measured here for a few' },
 ]
 
 const rankLabel = id => {
@@ -21,17 +23,15 @@ const rankLabel = id => {
   return id.slice(0, 2).toUpperCase()
 }
 
-const formatSize = bytes => {
-  if (!bytes) return 'not cached'
-  if (bytes < 1024 ** 2) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / 1024 ** 2).toFixed(bytes > 1024 ** 3 ? 0 : 1)} MB cached`
-}
 
 export default function ModelManagerPage() {
   const [runtime, setRuntime] = useState(null)
   const [backend, setBackend] = useState('faster-whisper')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState('')
+  const { server } = useContext(AppContext)
+  const engines = server?.health?.stt?.engines || {}
 
   const load = useCallback(async () => {
     setError('')
@@ -60,15 +60,16 @@ export default function ModelManagerPage() {
         <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-5">
           <div>
             <p className="eyebrow">Local speech engines</p>
-            <h1 className="mt-2 text-3xl font-semibold">Model workshop</h1>
+            <h1 className="mt-2 text-3xl font-semibold">Speech models</h1>
             <p className="mt-2 text-sm muted max-w-2xl">
-              Two open-source engine families run side by side: Whisper for the languages it handles best,
-              Omnilingual ASR for 1,600+ languages including low-resource ones. Requests are routed per
-              language automatically. Models never leave this deployment.
+              Two open-source engine families run side by side: Whisper for the languages it handles best, and
+              Omnilingual ASR, whose authors list about 1,600 languages. Accuracy varies widely by language and
+              model size and has been measured here for only a few. Each request goes to the engine chosen for
+              its language. Models and audio stay on this server.
             </p>
           </div>
-          <button className="icon-button p-2.5" onClick={load} title="Refresh runtime">
-            <RefreshCw size={16} />
+          <button type="button" className="icon-button p-2.5" onClick={load} title="Refresh" aria-label="Refresh speech models">
+            <RefreshCw size={16} aria-hidden="true" />
           </button>
         </div>
 
@@ -83,9 +84,9 @@ export default function ModelManagerPage() {
       </section>
 
       <div className="mt-5 flex items-center justify-between gap-3 flex-wrap">
-        <div className="segmented-control" aria-label="Speech backend">
+        <div className="segmented-control" role="group" aria-label="Speech engine">
           {BACKENDS.map(item => (
-            <button key={item.id} title={item.hint} data-active={backend === item.id} onClick={() => setBackend(item.id)}>{item.label}</button>
+            <button type="button" key={item.id} title={item.hint} aria-pressed={backend === item.id} data-active={backend === item.id} onClick={() => setBackend(item.id)}>{item.label}</button>
           ))}
         </div>
         {runtime && (
@@ -96,7 +97,8 @@ export default function ModelManagerPage() {
         )}
       </div>
 
-      {error && <div className="error-banner mt-4">{error}</div>}
+      <p className="mt-3 text-sm muted">{BACKENDS.find(b => b.id === backend)?.hint}</p>
+      {error && <div className="error-banner mt-4" role="alert">{error}</div>}
 
       {!runtime ? (
         <div className="app-panel mt-4 p-10 flex justify-center"><LoaderCircle className="animate-spin" /></div>
@@ -108,46 +110,57 @@ export default function ModelManagerPage() {
             const recommended = model.family === 'omnilingual'
               ? runtime.hardware.recommendedOmnilingualModel === model.id
               : runtime.hardware.recommendedModel === model.id
+            const status = modelStatus(model, engines)
+            const evidence = accuracyEvidence(model)
             return (
-              <article className="model-row" key={key} data-active={model.active}>
+              <article className="model-row" key={key} data-active={model.active} data-state={status.key}>
                 <div className="model-rank">{rankLabel(model.id)}</div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="font-semibold">{model.label}</h2>
-                    {model.active && <span className="status-chip success"><Check size={11} /> active</span>}
+                    <span className={`status-chip ${status.tone === 'success' ? 'success' : ''} ${status.tone === 'warning' ? 'warning' : ''}`}>
+                      {status.tone === 'success' && <Check size={11} aria-hidden="true" />} {status.label}
+                    </span>
                     {recommended && <span className="status-chip">recommended</span>}
                     {model.license && <span className="status-chip" title={model.license.url}>{model.license.spdx}</span>}
-                    {model.languages && <span className="status-chip">{model.languages.toLocaleString()} languages</span>}
-                    {model.available === false && <span className="status-chip">engine not installed on server</span>}
+                    {model.languages && <span className="status-chip">{model.languages.toLocaleString()} languages listed</span>}
                   </div>
                   <div className="model-specs mt-2">
                     <span><HardDrive size={13} /> {model.diskMb >= 1000 ? `${model.diskMb / 1000} GB` : `${model.diskMb} MB`}</span>
                     <span><MemoryStick size={13} /> {(model.ramMb / 1000).toFixed(model.ramMb % 1000 ? 1 : 0)} GB RAM</span>
                     <span><Gauge size={13} /> {model.speed}</span>
-                    <span><ServerCog size={13} /> {formatSize(model.cachedBytes)}</span>
+                    {status.detail && <span><ServerCog size={13} aria-hidden="true" /> {status.detail}</span>}
                   </div>
                 </div>
-                <div className="model-accuracy">
-                  <span className="text-xs muted">accuracy</span>
-                  <strong>{model.accuracy}</strong>
+                <div className="model-accuracy" title={evidence.detail}>
+                  <span className="text-xs muted">{evidence.measured ? 'measured here' : 'accuracy'}</span>
+                  <strong>{evidence.summary}</strong>
+                  <span className="text-xs muted">{evidence.detail}</span>
                 </div>
                 <div className="model-actions">
                   {pending ? <LoaderCircle className="animate-spin" size={17} /> : (
                     <>
                       {!model.installed && model.available !== false && (
-                        <button className="icon-button p-2" title={`Download ${model.label}`} onClick={() => act(key, () => downloadSttModel(model.backend, model.id))}>
-                          <Download size={16} />
+                        <button type="button" className="icon-button p-2" title={`Download ${model.label}`} aria-label={`Download ${model.label}`} onClick={() => act(key, () => downloadSttModel(model.backend, model.id))}>
+                          <Download size={16} aria-hidden="true" />
                         </button>
                       )}
                       {model.installed && !model.active && (
-                        <button className="secondary-button compact" onClick={() => act(key, () => activateSttModel(model.backend, model.id))}>
-                          <Zap size={14} /> Use
+                        <button type="button" className="secondary-button compact" onClick={() => act(key, () => activateSttModel(model.backend, model.id))}>
+                          <Zap size={14} aria-hidden="true" /> Use
                         </button>
                       )}
-                      {model.installed && !model.active && (
-                        <button className="icon-button danger p-2" title={`Delete ${model.label}`} onClick={() => act(key, () => deleteSttModel(model.backend, model.id))}>
-                          <Trash2 size={16} />
+                      {model.installed && !model.active && confirmDelete !== key && (
+                        <button type="button" className="icon-button danger p-2" title={`Delete ${model.label}`} aria-label={`Delete ${model.label}`} onClick={() => setConfirmDelete(key)}>
+                          <Trash2 size={16} aria-hidden="true" />
                         </button>
+                      )}
+                      {confirmDelete === key && (
+                        <span className="flex gap-2 items-center flex-wrap">
+                          <span className="text-xs">Delete its files? Using it again means downloading it again.</span>
+                          <button type="button" className="danger-button compact" onClick={() => { setConfirmDelete(''); act(key, () => deleteSttModel(model.backend, model.id)) }}>Delete</button>
+                          <button type="button" className="secondary-button compact" onClick={() => setConfirmDelete('')}>Cancel</button>
+                        </span>
                       )}
                     </>
                   )}

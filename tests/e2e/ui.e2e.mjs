@@ -481,3 +481,50 @@ test('Local AI: hosted services are listed as not available, with no key field; 
     assert.deepEqual(problems, [])
   } finally { mock.state.llmDiscovery.ollama = saved; await close() }
 })
+
+test('Speech models: an active, ready model is never shown as "not cached"; accuracy is qualified by evidence', async () => {
+  mock.state.health = HEALTH.bothEngines
+  const { page, problems, close } = await open('/settings/models')
+  try {
+    await page.getByRole('button', { name: 'Omnilingual ASR' }).click()
+    const ctc = page.locator('article[data-state]').filter({ hasText: 'Omnilingual CTC 300M' })
+    await ctc.getByText('In use, ready').waitFor()
+    await ctc.getByText('size not reported').waitFor()
+    assert.equal(await page.getByText('not cached').count(), 0)
+    await ctc.getByText('Swahili CER 4.9%').waitFor()
+    const llm = page.locator('article[data-state]').filter({ hasText: 'Omnilingual LLM 1B' })
+    await llm.getByText('Downloaded', { exact: true }).waitFor()
+    await llm.getByText('Not measured here').waitFor()
+    assert.equal(await page.getByText('1,600 languages listed', { exact: true }).count(), 2)
+    assert.equal(await page.getByText('1,600+').count(), 0, 'no unqualified 1,600+ claim')
+    // Delete asks first; nothing is sent until confirmed.
+    await llm.getByRole('button', { name: 'Delete Omnilingual LLM 1B' }).click()
+    await llm.getByText('Delete its files?').waitFor()
+    assert.equal(mock.state.requests.filter(r => r.startsWith('DELETE /api/admin/stt')).length, 0)
+    await llm.getByRole('button', { name: 'Cancel' }).click()
+
+    await page.getByRole('button', { name: 'Whisper', exact: true }).click()
+    const large = page.locator('article[data-state]').filter({ hasText: 'Whisper large-v3' })
+    await large.getByText('Not downloaded').waitFor()
+    await large.getByText('Not measured here').waitFor()
+    await large.getByText(/authors rank it "highest"/).waitFor()
+    await page.locator('article[data-state]').filter({ hasText: 'Whisper base' }).getByText('English CER 2.8%').waitFor()
+    await page.screenshot({ path: join(shots, 'speech-models-desktop.png'), fullPage: true })
+    assert.deepEqual(problems, [])
+  } finally { await close() }
+})
+
+test('Speech models: selected but the engine is not ready says so (phone width)', async () => {
+  mock.state.health = HEALTH.whisperOnly // omnilingual engine not reported ready
+  const { page, problems, close } = await open('/settings/models', { width: 390, height: 844 })
+  try {
+    await page.getByRole('button', { name: 'Omnilingual ASR' }).click()
+    const ctc = page.locator('article[data-state]').filter({ hasText: 'Omnilingual CTC 300M' })
+    await ctc.getByText('Selected, not ready').waitFor()
+    assert.equal(await ctc.getAttribute('data-state'), 'selected-not-loaded')
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    assert.ok(overflow <= 1, `horizontal overflow ${overflow}px`)
+    await page.screenshot({ path: join(shots, 'speech-models-mobile.png'), fullPage: true })
+    assert.deepEqual(problems, [])
+  } finally { mock.state.health = HEALTH.whisperOnly; await close() }
+})

@@ -1,8 +1,9 @@
 # semaje-web
 
 The semaje web app: capture desk (upload any audio/video, live mic), language
-picker for 1,600+ languages, transcript library with search and exports,
-meetings, and the admin model workshop. Part of
+picker for the ~1,690-entry language catalog (accuracy measured for only a few;
+see semaje docs/languages.md), transcript library with search and exports,
+meetings, and admin settings (speech models, local AI, integrations, API keys). Part of
 [semaje](https://github.com/semajehq/semaje). It talks to the semaje API only
 over HTTP (`/api/*`, `/ws`).
 

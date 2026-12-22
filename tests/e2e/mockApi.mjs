@@ -19,6 +19,11 @@ export const HEALTH = {
     stt: { reachable: true, backend: 'faster-whisper', engines: { whisper: { backend: 'faster-whisper', model: 'base', ready: true }, omnilingual: null } },
     tts: { reachable: false, allowNoncommercial: null },
   },
+  bothEngines: {
+    ok: true, name: 'semaje', mode: 'single-user', llmAdapter: 'ollama',
+    stt: { reachable: true, backend: 'faster-whisper', engines: { whisper: { backend: 'faster-whisper', model: 'base', ready: true }, omnilingual: { backend: 'omnilingual', model: 'omniASR_CTC_300M_v2', ready: true } } },
+    tts: { reachable: true, allowNoncommercial: false },
+  },
   speechOffline: {
     ok: true, name: 'semaje', mode: 'single-user', llmAdapter: 'ollama',
     stt: { reachable: false, backend: null, engines: null }, tts: { reachable: false, allowNoncommercial: null },
@@ -43,6 +48,19 @@ export function createMockApi() {
     jobPoll: 'normal', // 'normal' | 'down' (502 with no body, like a proxy whose upstream died)
     requests: [],
     apiKeys: [],
+    sttRuntime: {
+      active: { backend: 'faster-whisper', model: 'base' },
+      activeByFamily: { whisper: { backend: 'faster-whisper', model: 'base' }, omnilingual: { model: 'omniASR_CTC_300M_v2' } },
+      hardware: { os: 'darwin', arch: 'arm64', cpuCount: 10, ramMb: 16384, device: 'cpu', computeType: 'int8', recommendedModel: 'small', recommendedOmnilingualModel: 'omniASR_CTC_1B_v2' },
+      queue: { workerSlots: 1, maxQueuedJobs: 100 },
+      // Captured read-only from a running instance on 2026-12-22 (trimmed).
+      models: [
+        { backend: 'faster-whisper', id: 'base', family: 'whisper', label: 'Whisper base', active: true, installed: true, cachedBytes: 147888061, available: true, accuracy: 'good', speed: 'very fast', languages: 99, diskMb: 145, ramMb: 1000 },
+        { backend: 'faster-whisper', id: 'large-v3', family: 'whisper', label: 'Whisper large-v3', active: false, installed: false, cachedBytes: 0, available: true, accuracy: 'highest', speed: 'slow', languages: 99, diskMb: 3100, ramMb: 6000 },
+        { backend: 'omnilingual', id: 'omniASR_CTC_300M_v2', family: 'omnilingual', label: 'Omnilingual CTC 300M', active: true, installed: true, cachedBytes: 0, available: true, accuracy: 'good', speed: 'fast', languages: 1600, diskMb: 1300, ramMb: 2000 },
+        { backend: 'omnilingual', id: 'omniASR_LLM_1B_v2', family: 'omnilingual', label: 'Omnilingual LLM 1B', active: false, installed: true, cachedBytes: 4200000000, available: true, accuracy: 'high', speed: 'slow', languages: 1600, diskMb: 4000, ramMb: 8000 },
+      ],
+    },
     llmConfig: { adapter: 'ollama', endpoint: 'http://127.0.0.1:11434', model: 'qwen2.5:3b', preset: { summary: true, decisions: true, actionItems: true, risks: true, followUps: true, chapters: true } },
     llmDiscovery: { ollama: { status: 'ok', models: [{ name: 'llama3.2:1b', sizeBytes: 1300000000 }, { name: 'qwen2.5:3b', sizeBytes: 1900000000, parameterSize: '3.1B' }], message: '2 models installed.' },
       'llama-cpp': { status: 'unreachable', models: [], message: 'Nothing answered at http://127.0.0.1:8081 (fetch failed). Is the server running there?' } },
@@ -92,6 +110,7 @@ export function createMockApi() {
     if (p === '/api/meeting-bot/status') return send(res, 200, { configured: false, reachable: false, googleSignedIn: false, busy: false })
     if (p === '/api/meeting-bot/runs') return send(res, 200, { runs: [], botConfigured: false })
     if (p === '/api/calendar-feeds') return send(res, 200, { feeds: [] })
+    if (p === '/api/admin/stt') return send(res, 200, state.sttRuntime)
     if (p === '/api/admin/llm' && req.method === 'GET') return send(res, 200, { config: state.llmConfig })
     if (p === '/api/admin/llm/providers') return send(res, 200, { providers: LLM_PROVIDERS })
     if (p === '/api/admin/llm' || p === '/api/admin/llm/models' || p === '/api/admin/llm/test') {

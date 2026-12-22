@@ -1,0 +1,49 @@
+// Speech model state for Settings → Speech models, reconciled from three sources:
+// the model list (/api/admin/stt: active, installed, cachedBytes), and engine readiness (/api/health
+// stt.engines.<family>.ready). The speech service reports cachedBytes = 0 for some installed weights
+// (Omnilingual), so size is "not reported", never "not cached", when the model is installed.
+
+/** Results measured in this project (docs/languages.md). Anything absent here has not been measured. */
+export const MEASURED = {
+  'faster-whisper:base': {
+    summary: 'English CER 2.8% (FLEURS spot check, 5 clips)',
+    detail: 'Measured on a laptop CPU, read speech. Whisper base on Swahili: CER 24.3%.',
+  },
+  'omnilingual:omniASR_CTC_300M_v2': {
+    summary: 'Swahili CER 4.9%, Dholuo 6.9–10.7%, Amharic 11.6%, Kikuyu 21.4%, Yoruba 26.1%',
+    detail: 'FLEURS spot checks (5 clips per language) and WAXAL Kikuyu/Dholuo (40 clips), read speech. Other languages are not measured.',
+  },
+}
+
+const size = bytes => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`)
+
+export function modelStatus(model, engines = {}) {
+  const engine = engines?.[model.family]
+  const engineReady = Boolean(engine?.ready) && (!engine.model || engine.model === model.id)
+  const onDisk = model.installed ? (model.cachedBytes ? `${size(model.cachedBytes)} on disk` : 'on disk (size not reported)') : ''
+  if (model.available === false) {
+    return { key: 'unavailable', label: 'Engine not installed', tone: 'muted', detail: 'This server does not have the engine software for this model.' }
+  }
+  // Readiness from the running engine is the stronger signal: it can transcribe right now.
+  if (model.active && engineReady) {
+    return { key: 'ready', label: 'In use, ready', tone: 'success', detail: onDisk || 'Loaded by the speech service (files not found in its model cache list).' }
+  }
+  if (model.active && model.installed) {
+    return { key: 'selected-not-loaded', label: 'Selected, not ready', tone: 'warning', detail: `${onDisk}. The speech service has not reported this engine as ready yet.` }
+  }
+  if (model.active) {
+    return { key: 'selected-missing', label: 'Selected, not downloaded', tone: 'warning', detail: 'Configured as the model to use, but its files are not on this server, so this engine cannot transcribe.' }
+  }
+  if (model.installed) return { key: 'downloaded', label: 'Downloaded', tone: 'neutral', detail: onDisk }
+  return { key: 'not-downloaded', label: 'Not downloaded', tone: 'neutral', detail: model.diskMb ? `About ${model.diskMb >= 1000 ? `${model.diskMb / 1000} GB` : `${model.diskMb} MB`} to download.` : '' }
+}
+
+export function accuracyEvidence(model) {
+  const measured = MEASURED[`${model.backend}:${model.id}`]
+  if (measured) return { measured: true, ...measured }
+  return {
+    measured: false,
+    summary: 'Not measured here',
+    detail: model.accuracy ? `The model's authors rank it "${model.accuracy}" among its family; larger models are usually more accurate. Semaje has not measured it.` : 'Semaje has not measured it.',
+  }
+}
