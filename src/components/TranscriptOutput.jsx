@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import ReactMarkdown from 'react-markdown'
 import { Link } from 'react-router-dom'
+import ReactMarkdown from 'react-markdown'
 import { FileText, Copy, Check, Download, Loader2, AlertTriangle } from 'lucide-react'
 
 export default function TranscriptOutput({ transcript, status, error, loading, savedId }) {
@@ -25,7 +25,7 @@ export default function TranscriptOutput({ transcript, status, error, loading, s
   return (
     <div className="rounded-lg border overflow-hidden" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'var(--border)' }}>
+      <div className="flex flex-wrap gap-2 items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'var(--border)' }}>
         <span className="text-xs font-display font-bold uppercase tracking-widest flex items-center gap-2" style={{ color: 'var(--accent)' }}>
           <FileText size={13} aria-hidden="true" />
           Transcript
@@ -48,7 +48,8 @@ export default function TranscriptOutput({ transcript, status, error, loading, s
       </div>
 
       {/* Content */}
-      <div className="p-5 min-h-[120px]">
+      <div className="p-5 min-h-[120px]" aria-live="polite">
+        {savedId && !transcript && <p>No speech detected. Try a clearer recording or select the spoken language.</p>}
         {loading && (
           <div role="status" aria-live="polite" className="flex items-center gap-3 text-sm" style={{ color: 'var(--muted)' }}>
             <Loader2 size={14} className="animate-spin" style={{ color: 'var(--accent)' }} />

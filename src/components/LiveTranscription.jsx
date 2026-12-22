@@ -179,6 +179,7 @@ export default function LiveTranscription({ liveTranscribe, blockedReason = '' }
             <div className="pt-3 flex justify-center border-t" style={{ borderColor: 'var(--border)' }}>
               <button
                 onClick={handleStart}
+                disabled={!!blockedReason}
                 className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-mono border transition-all"
                 style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
               >

@@ -1,4 +1,4 @@
-// Rendered sign-in tests in team mode (VITE_AUTH_MODE=local-db): the single sign-on button, the
+// Rendered sign-in tests in team mode (the mock API reports mode local-db; the app reads it at runtime): the single sign-on button, the
 // /login/callback hand-off, and failure states. The API and identity provider are mocked here; the
 // real API ↔ provider flow is covered by semaje services/api/tests-pg/oidc.pg.test.ts.
 import { test, before, after } from 'node:test'
@@ -20,14 +20,14 @@ let vite, browser, base
 before(async () => {
   const port = await mock.start()
   process.env.SEMAJE_API_URL = `http://127.0.0.1:${port}`
-  process.env.VITE_AUTH_MODE = 'local-db'
+  mock.state.health = { ...mock.state.health, mode: 'local-db' }
   const { createServer } = await import(pathToFileURL(resolve(root, 'node_modules/vite/dist/node/index.js')).href)
   vite = await createServer({ root, configFile: resolve(root, 'vite.config.js'), logLevel: 'error', server: { port: 0, host: '127.0.0.1', strictPort: false } })
   await vite.listen()
   base = vite.resolvedUrls.local[0].replace(/\/$/, '')
   browser = await chromium.launch()
 })
-after(async () => { await browser?.close(); await vite?.close(); await mock.stop(); delete process.env.VITE_AUTH_MODE })
+after(async () => { await browser?.close(); await vite?.close(); await mock.stop() })
 
 async function open(path, { width = 1280, height = 900 } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: 'light' })
