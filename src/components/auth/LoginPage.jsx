@@ -1,12 +1,8 @@
-import { useState, useContext } from 'react'
+import { useState, useContext, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
+import { KeyRound } from 'lucide-react'
 import { AppContext } from '../../context/AppContext'
-import { login, register } from '../../utils/apiClient'
-
-const inputStyle = {
-  width: '100%', padding: '10px 12px', borderRadius: 10,
-  border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--text)',
-}
+import { getSsoConfig, login, register, ssoStartUrl } from '../../utils/apiClient'
 
 export default function LoginPage() {
   const { setUser, authRequired } = useContext(AppContext)
@@ -16,58 +12,76 @@ export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(location.state?.ssoError || '')
   const [busy, setBusy] = useState(false)
+  const [sso, setSso] = useState(null)
 
-  if (!authRequired) {
-    // single-user deploys have no login
-    navigate('/', { replace: true })
-    return null
-  }
+  useEffect(() => { if (authRequired) getSsoConfig().then(setSso) }, [authRequired])
+  useEffect(() => { if (!authRequired) navigate('/', { replace: true }) }, [authRequired, navigate])
+  if (!authRequired) return null
+
+  const returnTo = location.state?.from?.pathname || '/'
+  const passwordLogin = sso ? sso.passwordLogin !== false : true
 
   const submit = async (e) => {
     e.preventDefault()
-    setBusy(true)
-    setError('')
+    if (busy) return
+    setBusy(true); setError('')
     try {
-      const user = mode === 'login'
-        ? await login(email, password)
-        : await register(email, password, name)
+      const user = mode === 'login' ? await login(email, password) : await register(email, password, name)
       setUser(user)
-      navigate(location.state?.from?.pathname || '/', { replace: true })
+      navigate(returnTo, { replace: true })
     } catch (err) {
       setError(err.message)
-    } finally {
-      setBusy(false)
-    }
+    } finally { setBusy(false) }
   }
 
   return (
-    <main className="flex-1 w-full max-w-sm mx-auto px-4 py-16 flex flex-col gap-4">
-      <h1 className="text-2xl font-bold" style={{ color: 'var(--text)', fontFamily: 'Syne, sans-serif' }}>
-        {mode === 'login' ? 'Sign in' : 'Create account'}
+    <main className="flex-1 w-full max-w-sm mx-auto px-4 py-16 flex flex-col gap-4 login-page">
+      <h1 className="text-2xl font-bold" style={{ color: 'var(--text)' }}>
+        {mode === 'login' ? 'Sign in to Semaje' : 'Create the first account'}
       </h1>
-      <form onSubmit={submit} className="flex flex-col gap-3">
-        {mode === 'register' && (
-          <input style={inputStyle} placeholder="Display name" value={name} onChange={e => setName(e.target.value)} />
-        )}
-        <input style={inputStyle} type="email" required placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} />
-        <input style={inputStyle} type="password" required minLength={mode === 'register' ? 8 : 1} placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} />
-        {error && <p className="text-sm" style={{ color: '#f87171' }}>{error}</p>}
-        <button
-          type="submit" disabled={busy}
-          className="py-2.5 rounded-xl font-semibold transition-opacity disabled:opacity-50"
-          style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
-        >
-          {busy ? '…' : mode === 'login' ? 'Sign in' : 'Sign up'}
+
+      {sso?.enabled && (
+        <>
+          <a className="primary-button justify-center" href={ssoStartUrl(returnTo)}>
+            <KeyRound size={16} aria-hidden="true" /> Sign in with {sso.displayName}
+          </a>
+          {passwordLogin && <p className="text-xs text-center" style={{ color: 'var(--muted)' }}>or use an email and password</p>}
+        </>
+      )}
+
+      {error && <p role="alert" className="text-sm" style={{ color: 'var(--danger)' }}>{error}</p>}
+
+      {passwordLogin && (
+        <form onSubmit={submit} className="flex flex-col gap-3" aria-label={mode === 'login' ? 'Sign in with email' : 'Create account'}>
+          {mode === 'register' && (
+            <label className="grid gap-1 text-sm">Display name
+              <input className="field-input px-3" autoComplete="name" value={name} onChange={e => setName(e.target.value)} />
+            </label>
+          )}
+          <label className="grid gap-1 text-sm">Email
+            <input className="field-input px-3" type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} />
+          </label>
+          <label className="grid gap-1 text-sm">Password
+            <input className="field-input px-3" type="password" required autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              minLength={mode === 'register' ? 8 : 1} value={password} onChange={e => setPassword(e.target.value)} />
+          </label>
+          <button type="submit" disabled={busy} aria-busy={busy} className={sso?.enabled ? 'secondary-button justify-center' : 'primary-button justify-center'}>
+            {busy ? 'Signing in…' : mode === 'login' ? 'Sign in' : 'Create account'}
+          </button>
+        </form>
+      )}
+
+      {passwordLogin && (
+        <button type="button" onClick={() => { setMode(m => m === 'login' ? 'register' : 'login'); setError('') }}
+          className="text-sm underline self-start" style={{ color: 'var(--muted)' }}>
+          {mode === 'login' ? 'Setting up a new server? Create the first account' : 'Already have an account? Sign in'}
         </button>
-      </form>
-      <button
-        onClick={() => { setMode(m => m === 'login' ? 'register' : 'login'); setError('') }}
-        className="text-sm underline self-start" style={{ color: 'var(--muted)' }}
-      >
-        {mode === 'login' ? 'Need an account? Sign up' : 'Have an account? Sign in'}
-      </button>
+      )}
+      <p className="text-xs" style={{ color: 'var(--muted)' }}>
+        Joining a team? Use the invite link from your workspace admin. After the first account, new people join by invite.
+      </p>
     </main>
   )
 }

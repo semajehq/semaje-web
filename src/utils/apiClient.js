@@ -64,8 +64,20 @@ export function errorFor(status, data) {
 }
 
 // ── Auth ─────────────────────────────────────────────────────
+// On sign-in endpoints a 401/403 is the answer ("wrong password", "this sign-in has expired"),
+// not a lapsed session, so show the server's own sentence instead of "Your session ended".
+export async function authJson(res) {
+  const data = await res.json().catch(() => null)
+  if (res.ok) return data || {}
+  const text = typeof data?.error === 'string' && !/^[a-z][a-z0-9_]*$/.test(data.error) ? data.error : ''
+  if ((res.status === 401 || res.status === 403) && text) {
+    throw new ApiError(text, { status: res.status, code: res.status === 401 ? 'auth_failed' : 'forbidden', body: data })
+  }
+  throw errorFor(res.status, data)
+}
+
 export async function register(email, password, displayName) {
-  const data = await json(await fetch('/api/auth/register', {
+  const data = await authJson(await fetch('/api/auth/register', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password, displayName }),
   }))
@@ -74,7 +86,7 @@ export async function register(email, password, displayName) {
 }
 
 export async function login(email, password) {
-  const data = await json(await fetch('/api/auth/token', {
+  const data = await authJson(await fetch('/api/auth/token', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
   }))
@@ -82,8 +94,32 @@ export async function login(email, password) {
   return data.user
 }
 
+/** Whether this server offers single sign-on (public; no session needed). Never throws. */
+export async function getSsoConfig() {
+  try {
+    const res = await fetch('/api/auth/oidc/config')
+    if (!res.ok) return { enabled: false, passwordLogin: true }
+    return await res.json()
+  } catch { return { enabled: false, passwordLogin: true, unreachable: true } }
+}
+
+/** Full-page navigation to the identity provider (the API sets a browser-binding cookie, then redirects). */
+export function ssoStartUrl(returnTo = '/') {
+  return `/api/auth/oidc/start?return=${encodeURIComponent(returnTo)}`
+}
+
+/** Redeem the single-use hand-off code from /login/callback#handoff=… for session tokens. */
+export async function exchangeSsoHandoff(handoff) {
+  const data = await authJson(await fetch('/api/auth/oidc/exchange', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ handoff }),
+  }))
+  setTokens(data)
+  return data.user
+}
+
 export async function acceptInvite(token, password, displayName) {
-  const data = await json(await fetch('/api/auth/invites/accept', {
+  const data = await authJson(await fetch('/api/auth/invites/accept', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ token, password, displayName }),
   }))

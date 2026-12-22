@@ -48,6 +48,9 @@ export function createMockApi() {
     jobPoll: 'normal', // 'normal' | 'down' (502 with no body, like a proxy whose upstream died)
     requests: [],
     apiKeys: [],
+    sso: { enabled: true, displayName: 'Example SSO', passwordLogin: true },
+    ssoRedirect: '/login/callback#handoff=h-1&return=%2Flibrary',
+    ssoHandoffs: new Set(['h-1']),
     sttRuntime: {
       active: { backend: 'faster-whisper', model: 'base' },
       activeByFamily: { whisper: { backend: 'faster-whisper', model: 'base' }, omnilingual: { model: 'omniASR_CTC_300M_v2' } },
@@ -111,6 +114,22 @@ export function createMockApi() {
     if (p === '/api/meeting-bot/runs') return send(res, 200, { runs: [], botConfigured: false })
     if (p === '/api/calendar-feeds') return send(res, 200, { feeds: [] })
     if (p === '/api/admin/stt') return send(res, 200, state.sttRuntime)
+    if (p === '/api/auth/oidc/config') return send(res, 200, state.sso)
+    if (p === '/api/auth/oidc/start') { res.writeHead(302, { Location: state.ssoRedirect }); return res.end() }
+    if (p === '/api/auth/oidc/exchange') {
+      let raw = ''
+      req.on('data', c => { raw += c })
+      req.on('end', () => {
+        const { handoff } = JSON.parse(raw || '{}')
+        if (!state.ssoHandoffs.delete(handoff)) return send(res, 401, { error: 'This sign-in has expired. Start again.' })
+        send(res, 200, { accessToken: 'synthetic-access', refreshToken: 'synthetic-refresh', user: { id: 'u-1', email: 'ada@example.test', displayName: 'Ada' } })
+      })
+      return
+    }
+    if (p === '/api/me') {
+      if (!req.headers.authorization) return send(res, 401, { error: 'Unauthorized' })
+      return send(res, 200, { principal: { userId: 'u-1', orgId: 'o-1', role: 'owner', scopes: [], via: 'jwt' } })
+    }
     if (p === '/api/admin/llm' && req.method === 'GET') return send(res, 200, { config: state.llmConfig })
     if (p === '/api/admin/llm/providers') return send(res, 200, { providers: LLM_PROVIDERS })
     if (p === '/api/admin/llm' || p === '/api/admin/llm/models' || p === '/api/admin/llm/test') {

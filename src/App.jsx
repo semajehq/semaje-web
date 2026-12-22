@@ -5,6 +5,7 @@ import Header from './components/Header'
 import Footer from './components/Footer'
 import { ServerNotice } from './components/ui/States'
 import LoginPage from './components/auth/LoginPage'
+import SsoCallbackPage from './components/auth/SsoCallbackPage'
 import InviteAcceptPage from './components/auth/InviteAcceptPage'
 import LibraryPage from './components/library/LibraryPage'
 import TranscriptDetailPage from './components/library/TranscriptDetailPage'
@@ -75,6 +76,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Shell><LoginPage /></Shell>} />
+          <Route path="/login/callback" element={<Shell><SsoCallbackPage /></Shell>} />
           <Route path="/join" element={<Shell><InviteAcceptPage /></Shell>} />
           <Route path="/onboarding" element={<Shell><RequireAuth><OnboardingPage /></RequireAuth></Shell>} />
           <Route path="/share/:token" element={<Shell><SharePage /></Shell>} />
