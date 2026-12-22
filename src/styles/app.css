@@ -232,3 +232,9 @@ fieldset.filter-strip { border: 0; margin: 0; min-width: 0; display: flex; flex-
 .integrations-simple .destination-row[data-connected="true"] .destination-state { color: var(--text); font-weight: 600; }
 .integrations-simple fieldset[disabled] { opacity: 0.6; }
 .integrations-simple time { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
+.local-ai-page .provider-option { display: flex; align-items: flex-start; gap: 0.7rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: 0.75rem; background: var(--surface); color: var(--text); cursor: pointer; }
+.local-ai-page .provider-option[data-checked="true"] { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.local-ai-page .provider-option:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.local-ai-page .provider-option small { display: block; margin-top: 0.15rem; font-size: 0.8rem; color: var(--muted); }
+.local-ai-page .provider-option.is-unavailable { cursor: default; opacity: 0.85; }
+.local-ai-page .provider-option em { font-style: normal; padding: 0.05rem 0.4rem; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }

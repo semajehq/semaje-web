@@ -422,3 +422,62 @@ test('Integrations: plain wording, truthful blocked states, validation in place,
     assert.deepEqual(problems, [])
   } finally { mock.state.integrations = base; await close() }
 })
+
+test('Local AI: a failed test belongs to its route and disappears when the route changes', async () => {
+  mock.state.llmConfig = { ...mock.state.llmConfig, adapter: 'ollama', endpoint: 'http://127.0.0.1:11434', model: 'qwen2.5:3b' }
+  const { page, problems, close } = await open('/settings/intelligence')
+  try {
+    // Discovery ran on load: installed models are offered.
+    const model = page.getByLabel('Model', { exact: true })
+    await page.getByText('2 models installed.').waitFor()
+    assert.equal(await model.inputValue(), 'qwen2.5:3b')
+    await page.getByRole('button', { name: 'Test this route' }).click()
+    const result = page.getByTestId('llm-test-result')
+    await result.getByText('This route did not answer').waitFor()
+    await result.getByText('try pulling it first').waitFor()
+    // The reported bug: the Ollama error stayed on screen after switching to an unsaved route.
+    await page.getByRole('radio', { name: /llama\.cpp/ }).check()
+    await page.waitForFunction(() => !document.querySelector('[data-testid="llm-test-result"]').innerText.includes('try pulling'))
+    await page.getByText('The last test was for a different route').waitFor()
+    await page.getByText('Nothing answered at http://127.0.0.1:8081').waitFor({ state: 'hidden' }).catch(() => {})
+    await page.getByRole('button', { name: 'Find models' }).click()
+    await page.getByText('Nothing answered at http://127.0.0.1:8081').waitFor()
+    // Manual fallback: no list, a text field; an empty model is explained before any request.
+    const tests = () => mock.state.requests.filter(r => r === 'POST /api/admin/llm/test').length
+    const before = tests()
+    await page.getByRole('button', { name: 'Test this route' }).click()
+    await page.getByRole('alert').filter({ hasText: 'Choose or type a model.' }).waitFor()
+    assert.equal(tests(), before)
+    await page.getByLabel('Model', { exact: true }).fill('gemma-3-4b')
+    await page.getByRole('button', { name: 'Test this route' }).click()
+    await result.getByText('This route answered').waitFor()
+    await page.getByText('Unsaved changes').waitFor()
+    await page.getByRole('button', { name: 'Save' }).click()
+    await page.getByRole('button', { name: 'Saved' }).waitFor()
+    assert.deepEqual(
+      (({ adapter, endpoint, model }) => ({ adapter, endpoint, model }))(mock.state.llmSaved.at(-1)),
+      { adapter: 'llama-cpp', endpoint: 'http://127.0.0.1:8081', model: 'gemma-3-4b' },
+    )
+    await page.screenshot({ path: join(shots, 'local-ai-desktop.png'), fullPage: true })
+    assert.deepEqual(problems, [])
+  } finally { await close() }
+})
+
+test('Local AI: hosted services are listed as not available, with no key field; empty Ollama offers manual entry', async () => {
+  mock.state.llmConfig = { ...mock.state.llmConfig, adapter: 'ollama', endpoint: 'http://127.0.0.1:11434', model: '' }
+  const saved = mock.state.llmDiscovery.ollama
+  mock.state.llmDiscovery.ollama = { status: 'empty', models: [], message: 'Ollama is running but has no models installed. An operator can install one, or type a model name below.' }
+  const { page, problems, close } = await open('/settings/intelligence', { width: 390, height: 844 })
+  try {
+    await page.getByText('has no models installed').waitFor()
+    assert.equal(await page.getByLabel('Model', { exact: true }).evaluate(el => el.tagName), 'INPUT', 'manual entry when nothing is installed')
+    const hosted = page.getByRole('region', { name: 'Hosted AI services' })
+    await hosted.getByText('OpenAI', { exact: true }).waitFor()
+    assert.equal(await hosted.getByText('Not available').count(), 2)
+    assert.equal(await hosted.locator('input, select, textarea').count(), 0, 'no API key field anywhere')
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    assert.ok(overflow <= 1, `horizontal overflow ${overflow}px`)
+    await page.screenshot({ path: join(shots, 'local-ai-mobile.png'), fullPage: true })
+    assert.deepEqual(problems, [])
+  } finally { mock.state.llmDiscovery.ollama = saved; await close() }
+})

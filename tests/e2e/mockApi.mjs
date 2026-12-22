@@ -25,6 +25,15 @@ export const HEALTH = {
   },
 }
 
+// Mirrors services/llm/src/discovery.ts LLM_PROVIDERS (shape and availability).
+const LLM_PROVIDERS = [
+  { id: 'ollama', name: 'Ollama', kind: 'local', connection: 'endpoint', adapter: 'ollama', discovery: true, privacy: 'Transcripts stay on the machine running Ollama.', cost: 'Free software.' },
+  { id: 'openai-compatible-local', name: 'llama.cpp, LM Studio, vLLM or LocalAI', kind: 'local', connection: 'endpoint', adapter: 'llama-cpp', discovery: true, privacy: 'Transcripts stay local.', cost: 'Free software.' },
+  { id: 'claude-local', name: 'Claude Code (local CLI)', kind: 'local', connection: 'cli', adapter: 'claude-local', discovery: false, privacy: 'Runs claude on the server.', cost: 'Billed to that account.' },
+  { id: 'openai', name: 'OpenAI', kind: 'hosted', connection: 'api-key', adapter: null, discovery: false, privacy: 'Transcripts would be sent to OpenAI.', cost: 'Paid per token.', note: 'Not available on this server.' },
+  { id: 'anthropic', name: 'Anthropic API', kind: 'hosted', connection: 'api-key', adapter: null, discovery: false, privacy: 'Transcripts would be sent to Anthropic.', cost: 'Paid per token.', note: 'Not available on this server.' },
+]
+
 export function createMockApi() {
   const state = {
     health: HEALTH.whisperOnly,
@@ -34,6 +43,11 @@ export function createMockApi() {
     jobPoll: 'normal', // 'normal' | 'down' (502 with no body, like a proxy whose upstream died)
     requests: [],
     apiKeys: [],
+    llmConfig: { adapter: 'ollama', endpoint: 'http://127.0.0.1:11434', model: 'qwen2.5:3b', preset: { summary: true, decisions: true, actionItems: true, risks: true, followUps: true, chapters: true } },
+    llmDiscovery: { ollama: { status: 'ok', models: [{ name: 'llama3.2:1b', sizeBytes: 1300000000 }, { name: 'qwen2.5:3b', sizeBytes: 1900000000, parameterSize: '3.1B' }], message: '2 models installed.' },
+      'llama-cpp': { status: 'unreachable', models: [], message: 'Nothing answered at http://127.0.0.1:8081 (fetch failed). Is the server running there?' } },
+    llmTest: { ollama: { ok: false, error: 'model "qwen2.5:3b" not found, try pulling it first' }, 'llama-cpp': { ok: true, output: 'local intelligence ready', runtime: { runtimeMs: 820 } } },
+    llmSaved: [],
     integrations: { strictLocal: false, webhookSigning: true, adapters: { local: true, nextcloud: false, slack: false, teams: false, email: false },
       sharing: { enabled: true, localOnly: true }, webhooks: [], deliveries: [] },
     apiKeyCreateDelayMs: 0,
@@ -78,6 +92,20 @@ export function createMockApi() {
     if (p === '/api/meeting-bot/status') return send(res, 200, { configured: false, reachable: false, googleSignedIn: false, busy: false })
     if (p === '/api/meeting-bot/runs') return send(res, 200, { runs: [], botConfigured: false })
     if (p === '/api/calendar-feeds') return send(res, 200, { feeds: [] })
+    if (p === '/api/admin/llm' && req.method === 'GET') return send(res, 200, { config: state.llmConfig })
+    if (p === '/api/admin/llm/providers') return send(res, 200, { providers: LLM_PROVIDERS })
+    if (p === '/api/admin/llm' || p === '/api/admin/llm/models' || p === '/api/admin/llm/test') {
+      let raw = ''
+      req.on('data', c => { raw += c })
+      req.on('end', () => {
+        const body = JSON.parse(raw || '{}')
+        if (p === '/api/admin/llm') { state.llmSaved.push(body); state.llmConfig = body; return send(res, 200, { config: body }) }
+        if (p === '/api/admin/llm/models') return send(res, 200, state.llmDiscovery[body.adapter] || { status: 'unsupported', models: [], message: 'Claude Code picks its own model.' })
+        const c = body.config
+        return send(res, 200, { ...(state.llmTest[c.adapter] || { ok: true }), tested: { adapter: c.adapter, endpoint: c.endpoint ?? null, model: c.model } })
+      })
+      return
+    }
     if (p === '/api/integrations' && req.method === 'GET') return send(res, 200, state.integrations)
     if (p === '/api/integrations/webhooks' && req.method === 'POST') {
       let raw = ''

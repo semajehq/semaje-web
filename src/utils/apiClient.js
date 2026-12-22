@@ -423,6 +423,18 @@ export async function saveLlmSettings(config) {
   }))).config
 }
 
+export async function getLlmProviders() {
+  return (await json(await api('/api/admin/llm/providers'))).providers
+}
+
+/** Installed models at a local route. Resolves with { status, models, message } for every outcome the server can name. */
+export async function discoverLlmModels(adapter, endpoint) {
+  return json(await api('/api/admin/llm/models', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ adapter, endpoint }),
+  }))
+}
+
 export async function testLlmSettings(config) {
   return json(await api('/api/admin/llm/test', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
