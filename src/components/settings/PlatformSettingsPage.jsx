@@ -1,10 +1,9 @@
 import { useContext, useEffect, useState } from 'react'
 import { AppContext } from '../../context/AppContext'
 import { ErrorState, Loading } from '../ui/States'
-import { Link } from 'react-router-dom'
 import {
-  Activity, ArchiveRestore, Check, Clipboard, Clock3, Database, FileKey, Fingerprint,
-  HardDrive, KeyRound, Plus, RefreshCcw, Route, ShieldCheck, Trash2, UserPlus, Users,
+  ArchiveRestore, Check, Clipboard, Clock3, Database, FileKey, Fingerprint,
+  Plus, RefreshCcw, ShieldCheck, Trash2, UserPlus, Users,
 } from 'lucide-react'
 import {
   createInvite, createWorkspace, getSecurityAdmin, runRetention, saveRetentionPolicy,
@@ -84,13 +83,6 @@ export default function PlatformSettingsPage() {
         )}
       </header>
 
-      <nav className="settings-links" aria-label="More settings">
-        <Link to="/settings/models"><HardDrive size={15} aria-hidden="true" /><span>Speech models</span></Link>
-        <Link to="/settings/intelligence"><Database size={15} aria-hidden="true" /><span>Local AI</span></Link>
-        <Link to="/settings/api-keys"><KeyRound size={15} aria-hidden="true" /><span>API keys</span></Link>
-        <Link to="/settings/integrations"><Route size={15} aria-hidden="true" /><span>Integrations</span></Link>
-        <Link to="/settings/observability"><Activity size={15} aria-hidden="true" /><span>Activity and logs</span></Link>
-      </nav>
 
       {!data && !loadError && <Loading label="Loading workspace settings…" />}
       {loadError && <ErrorState error={loadError} what="Workspace settings" onRetry={load} />}

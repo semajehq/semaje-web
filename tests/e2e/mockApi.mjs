@@ -34,6 +34,8 @@ export function createMockApi() {
     jobPoll: 'normal', // 'normal' | 'down' (502 with no body, like a proxy whose upstream died)
     requests: [],
     apiKeys: [],
+    integrations: { strictLocal: false, webhookSigning: true, adapters: { local: true, nextcloud: false, slack: false, teams: false, email: false },
+      sharing: { enabled: true, localOnly: true }, webhooks: [], deliveries: [] },
     apiKeyCreateDelayMs: 0,
     apiKeyCreateFail: null, // e.g. { status: 403, body: { error: '...' } }
   }
@@ -76,6 +78,22 @@ export function createMockApi() {
     if (p === '/api/meeting-bot/status') return send(res, 200, { configured: false, reachable: false, googleSignedIn: false, busy: false })
     if (p === '/api/meeting-bot/runs') return send(res, 200, { runs: [], botConfigured: false })
     if (p === '/api/calendar-feeds') return send(res, 200, { feeds: [] })
+    if (p === '/api/integrations' && req.method === 'GET') return send(res, 200, state.integrations)
+    if (p === '/api/integrations/webhooks' && req.method === 'POST') {
+      let raw = ''
+      req.on('data', c => { raw += c })
+      req.on('end', () => {
+        const body = JSON.parse(raw || '{}')
+        const webhook = { id: `wh-${state.integrations.webhooks.length + 1}`, name: body.name, url: body.url, events: body.events, created_at: new Date().toISOString() }
+        state.integrations.webhooks.unshift(webhook)
+        send(res, 201, { webhook })
+      })
+      return
+    }
+    if (p.startsWith('/api/integrations/webhooks/') && req.method === 'DELETE') {
+      state.integrations.webhooks = state.integrations.webhooks.filter(w => w.id !== p.split('/')[4])
+      return send(res, 200, { deleted: p.split('/')[4] })
+    }
     // API keys: same validation as the real server (packages/schemas CreateApiKeyRequest); synthetic tokens only.
     if (p === '/api/api-keys' && req.method === 'GET') return send(res, 200, { apiKeys: state.apiKeys })
     if (p === '/api/api-keys' && req.method === 'POST') {

@@ -15,6 +15,7 @@ import ModelManagerPage from './components/settings/ModelManagerPage'
 import IntelligenceSettingsPage from './components/settings/IntelligenceSettingsPage'
 import IntegrationsPage from './components/settings/IntegrationsPage'
 import ObservabilityPage from './components/settings/ObservabilityPage'
+import { SettingsLayout } from './components/settings/SettingsNav'
 import MeetingsPage from './components/meetings/MeetingsPage'
 import OnboardingPage from './components/onboarding/OnboardingPage'
 import TranscribeScreen from './components/capture/TranscribeScreen'
@@ -81,12 +82,12 @@ export default function App() {
           <Route path="/meetings" element={<Shell><RequireAuth><RequireOnboarding><MeetingsPage /></RequireOnboarding></RequireAuth></Shell>} />
           <Route path="/library" element={<Shell><RequireAuth><RequireOnboarding><LibraryPage /></RequireOnboarding></RequireAuth></Shell>} />
           <Route path="/t/:id" element={<Shell><RequireAuth><RequireOnboarding><TranscriptDetailPage /></RequireOnboarding></RequireAuth></Shell>} />
-          <Route path="/settings/api-keys" element={<Shell><RequireAuth><RequireOnboarding><ApiKeysPage /></RequireOnboarding></RequireAuth></Shell>} />
-          <Route path="/settings/platform" element={<Shell><RequireAuth><RequireOnboarding><PlatformSettingsPage /></RequireOnboarding></RequireAuth></Shell>} />
-          <Route path="/settings/models" element={<Shell><RequireAuth><RequireOnboarding><ModelManagerPage /></RequireOnboarding></RequireAuth></Shell>} />
-          <Route path="/settings/intelligence" element={<Shell><RequireAuth><RequireOnboarding><IntelligenceSettingsPage /></RequireOnboarding></RequireAuth></Shell>} />
-          <Route path="/settings/integrations" element={<Shell><RequireAuth><RequireOnboarding><IntegrationsPage /></RequireOnboarding></RequireAuth></Shell>} />
-          <Route path="/settings/observability" element={<Shell><RequireAuth><RequireOnboarding><ObservabilityPage /></RequireOnboarding></RequireAuth></Shell>} />
+          <Route path="/settings/api-keys" element={<Shell><RequireAuth><RequireOnboarding><SettingsLayout><ApiKeysPage /></SettingsLayout></RequireOnboarding></RequireAuth></Shell>} />
+          <Route path="/settings/platform" element={<Shell><RequireAuth><RequireOnboarding><SettingsLayout><PlatformSettingsPage /></SettingsLayout></RequireOnboarding></RequireAuth></Shell>} />
+          <Route path="/settings/models" element={<Shell><RequireAuth><RequireOnboarding><SettingsLayout><ModelManagerPage /></SettingsLayout></RequireOnboarding></RequireAuth></Shell>} />
+          <Route path="/settings/intelligence" element={<Shell><RequireAuth><RequireOnboarding><SettingsLayout><IntelligenceSettingsPage /></SettingsLayout></RequireOnboarding></RequireAuth></Shell>} />
+          <Route path="/settings/integrations" element={<Shell><RequireAuth><RequireOnboarding><SettingsLayout><IntegrationsPage /></SettingsLayout></RequireOnboarding></RequireAuth></Shell>} />
+          <Route path="/settings/observability" element={<Shell><RequireAuth><RequireOnboarding><SettingsLayout><ObservabilityPage /></SettingsLayout></RequireOnboarding></RequireAuth></Shell>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

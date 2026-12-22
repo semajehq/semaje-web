@@ -343,3 +343,82 @@ test('API keys: usable at phone width (no horizontal scroll, controls reachable)
     assert.deepEqual(problems, [])
   } finally { await close() }
 })
+
+test('Settings: every section shows the section list, marks the current one, and links straight to the others', async () => {
+  mock.state.health = HEALTH.whisperOnly
+  const sections = [
+    ['/settings/platform', 'Workspace'], ['/settings/models', 'Speech models'], ['/settings/intelligence', 'Local AI'],
+    ['/settings/api-keys', 'API keys'], ['/settings/integrations', 'Integrations'], ['/settings/observability', 'Activity and logs'],
+  ]
+  const { page, problems, close } = await open('/settings/api-keys')
+  try {
+    for (const [path, label] of sections) {
+      const nav = page.getByRole('navigation', { name: 'Settings sections' })
+      await nav.getByRole('link', { name: label }).click()
+      await page.waitForURL(`**${path}`)
+      const current = nav.locator('[aria-current="page"]')
+      assert.equal(await current.count(), 1, `${path}: one current section`)
+      assert.equal((await current.innerText()).trim(), label)
+      assert.equal(await nav.getByRole('link').count(), sections.length, `${path}: all sections listed`)
+    }
+    assert.deepEqual(problems, [])
+  } finally { await close() }
+})
+
+test('Settings: the section list fits a phone (scrolls sideways inside itself, not the page)', async () => {
+  const { page, problems, close } = await open('/settings/models', { width: 375, height: 812 })
+  try {
+    await page.getByRole('navigation', { name: 'Settings sections' }).waitFor()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    assert.ok(overflow <= 1, `page overflows by ${overflow}px`)
+    await page.getByRole('link', { name: 'Activity and logs' }).click()
+    await page.waitForURL('**/settings/observability')
+    await page.screenshot({ path: join(shots, 'settings-nav-mobile.png') })
+    assert.deepEqual(problems, [])
+  } finally { await close() }
+})
+
+test('Integrations: plain wording, truthful blocked states, validation in place, remove asks first', async () => {
+  const base = mock.state.integrations
+  const { page, problems, close } = await open('/settings/integrations')
+  try {
+    // Local-only mode: the form is disabled and says why.
+    mock.state.integrations = { ...base, strictLocal: true, webhookSigning: false, adapters: { ...base.adapters, local: true } }
+    await page.reload()
+    await page.getByText('Local-only mode is on').waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Add webhook' }).isDisabled(), true)
+    await page.getByText('Off (local-only mode)').first().waitFor()
+    // No signing secret: disabled, names the setting.
+    mock.state.integrations = { ...base, strictLocal: false, webhookSigning: false }
+    await page.reload()
+    await page.getByText('Webhooks are off until the server has a signing secret').waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Add webhook' }).isDisabled(), true)
+    // Ready: blank name and bad URL are explained; nothing is sent.
+    mock.state.integrations = { ...base, webhooks: [{ id: 'wh-old', name: 'Legacy', url: 'not a url', events: ['job.failed'], created_at: new Date().toISOString() }] }
+    await page.reload()
+    await page.getByText('Legacy').waitFor() // a malformed stored address does not crash the page
+    assert.equal(await page.getByText('Folder on the server', { exact: true }).count(), 1)
+    assert.equal(await page.getByText('Connected', { exact: true }).count(), 1)
+    const posts = () => mock.state.requests.filter(r => r === 'POST /api/integrations/webhooks').length
+    const before = posts()
+    await page.getByRole('button', { name: 'Add webhook' }).click()
+    await page.getByRole('alert').filter({ hasText: 'Give the webhook a name' }).waitFor()
+    await page.getByLabel(/^Name/).fill('n8n')
+    await page.getByLabel(/^Address/).fill('automation.local/hook')
+    await page.getByRole('button', { name: 'Add webhook' }).click()
+    await page.getByRole('alert').filter({ hasText: 'full web address' }).waitFor()
+    assert.equal(posts(), before)
+    await page.getByLabel(/^Address/).fill('http://automation.local/hook')
+    await page.getByRole('button', { name: 'Add webhook' }).click()
+    await page.getByText('automation.local', { exact: true }).waitFor()
+    assert.equal(posts(), before + 1)
+    await page.getByRole('button', { name: 'Remove webhook n8n' }).click()
+    await page.getByText('Stop sending events here?').waitFor()
+    assert.equal(mock.state.integrations.webhooks.length, 2, 'not removed before confirming')
+    await page.getByRole('button', { name: 'Remove', exact: true }).click()
+    await page.waitForFunction(() => !document.body.innerText.includes('automation.local'))
+    assert.equal(await page.getByText('Routing board').count(), 0)
+    await page.screenshot({ path: join(shots, 'integrations-desktop.png'), fullPage: true })
+    assert.deepEqual(problems, [])
+  } finally { mock.state.integrations = base; await close() }
+})
