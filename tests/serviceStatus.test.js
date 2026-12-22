@@ -149,3 +149,16 @@ test('coverage wording states a route, never measured accuracy', () => {
   assert.doesNotMatch(text, /can be transcribed|supports \d|accurate/i)
   assert.equal(coverageSentence({ listed: 1693, withEngine: 0 }), 'No speech recognition engine is set up for any of the 1,693 listed languages yet.')
 })
+
+test('classifyResponse keeps the reason a request was refused', () => {
+  assert.deepEqual(classifyResponse(400, { error: 'Invalid request', details: ['name: Give the key a name.'] }),
+    { code: 'invalid_request', message: 'Give the key a name.' })
+  assert.equal(classifyResponse(400, { error: 'Invalid request', details: ['scopes: Array must contain at least 1 element(s)', 'name: Required'] }).message,
+    'Array must contain at least 1 element(s) Required')
+  assert.equal(classifyResponse(400, { error: 'Invalid request' }).message, 'Invalid request')
+  assert.equal(classifyResponse(403, { error: 'Your role (viewer) cannot do this; it needs member or higher.' }).message,
+    'Your role (viewer) cannot do this; it needs member or higher.')
+  assert.equal(classifyResponse(403, {}).message, "You don't have access to this.")
+  assert.equal(classifyResponse(403, { error: 'forbidden' }).message, "You don't have access to this.", 'a bare code is not shown')
+  assert.equal(classifyResponse(429, { error: 'Too many attempts. Try again in 5 minutes.' }).message, 'Too many attempts. Try again in 5 minutes.')
+})

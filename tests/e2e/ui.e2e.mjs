@@ -285,3 +285,61 @@ test('connection drops after the server accepted a job: last known state, no pro
   await close()
   mock.state.jobPoll = 'normal'
 })
+
+test('API keys: a blank name is explained in place, nothing is sent, and a double click creates one key', async () => {
+  mock.state.health = HEALTH.whisperOnly
+  mock.state.apiKeys = []
+  const { page, problems, close } = await open('/settings/api-keys')
+  try {
+    const nameInput = page.getByLabel(/Name/)
+    await nameInput.waitFor()
+    assert.equal(await nameInput.getAttribute('aria-required'), 'true', 'required is announced')
+    const posts = () => mock.state.requests.filter(r => r === 'POST /api/api-keys').length
+    const before = posts()
+    await page.getByRole('button', { name: 'Create key' }).click()
+    const alert = page.getByRole('alert').filter({ hasText: 'Give the key a name' })
+    await alert.waitFor()
+    assert.equal(await nameInput.getAttribute('aria-invalid'), 'true')
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'api-key-name', 'focus moves to the field')
+    await nameInput.fill('   ')
+    await page.getByRole('button', { name: 'Create key' }).click()
+    await alert.waitFor()
+    assert.equal(posts(), before, 'blank and whitespace names never reach the server')
+
+    mock.state.apiKeyCreateDelayMs = 600
+    await nameInput.fill('Nightly export')
+    await page.getByRole('button', { name: 'Create key' }).dblclick()
+    await page.getByText('Nightly export was created').waitFor()
+    assert.equal(posts(), before + 1, 'double click creates exactly one key')
+    assert.match(await page.getByTestId('new-api-key').innerText(), /^smj_mock1_/)
+    await page.getByRole('heading', { name: 'Existing keys' }).waitFor()
+    await page.getByText('never used').waitFor()
+
+    await page.getByRole('button', { name: 'Revoke key Nightly export' }).click()
+    await page.getByText('Anything using it stops working').waitFor()
+    assert.equal(mock.state.apiKeys.length, 1, 'nothing is revoked before confirming')
+    await page.getByRole('button', { name: 'Revoke', exact: true }).click()
+    await page.getByText('No keys yet.').waitFor()
+
+    mock.state.apiKeyCreateDelayMs = 0
+    mock.state.apiKeyCreateFail = { status: 403, body: { error: 'Your role (member) cannot do this; it needs admin or higher.' } }
+    await nameInput.fill('Should fail')
+    await page.getByRole('button', { name: 'Create key' }).click()
+    await page.getByRole('alert').filter({ hasText: 'needs admin or higher' }).waitFor()
+    await page.screenshot({ path: join(shots, 'api-keys-desktop.png'), fullPage: true })
+    assert.deepEqual(problems, [])
+  } finally { mock.state.apiKeyCreateFail = null; await close() }
+})
+
+test('API keys: usable at phone width (no horizontal scroll, controls reachable)', async () => {
+  mock.state.apiKeys = [{ id: 'key-9', name: 'Phone check', key_prefix: 'mock9', scopes: ['read'], created_at: new Date().toISOString(), last_used_at: null }]
+  const { page, problems, close } = await open('/settings/api-keys', { width: 375, height: 812 })
+  try {
+    await page.getByRole('button', { name: 'Create key' }).waitFor()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    assert.ok(overflow <= 1, `horizontal overflow ${overflow}px`)
+    await page.getByRole('button', { name: 'Revoke key Phone check' }).waitFor()
+    await page.screenshot({ path: join(shots, 'api-keys-mobile.png'), fullPage: true })
+    assert.deepEqual(problems, [])
+  } finally { await close() }
+})

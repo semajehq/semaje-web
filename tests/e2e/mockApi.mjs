@@ -33,6 +33,9 @@ export function createMockApi() {
     ingest: 'accept', // 'accept' | 'drop' (destroy the socket before answering)
     jobPoll: 'normal', // 'normal' | 'down' (502 with no body, like a proxy whose upstream died)
     requests: [],
+    apiKeys: [],
+    apiKeyCreateDelayMs: 0,
+    apiKeyCreateFail: null, // e.g. { status: 403, body: { error: '...' } }
   }
   const send = (res, status, body) => {
     res.writeHead(status, { 'Content-Type': 'application/json' })
@@ -73,6 +76,28 @@ export function createMockApi() {
     if (p === '/api/meeting-bot/status') return send(res, 200, { configured: false, reachable: false, googleSignedIn: false, busy: false })
     if (p === '/api/meeting-bot/runs') return send(res, 200, { runs: [], botConfigured: false })
     if (p === '/api/calendar-feeds') return send(res, 200, { feeds: [] })
+    // API keys: same validation as the real server (packages/schemas CreateApiKeyRequest); synthetic tokens only.
+    if (p === '/api/api-keys' && req.method === 'GET') return send(res, 200, { apiKeys: state.apiKeys })
+    if (p === '/api/api-keys' && req.method === 'POST') {
+      let raw = ''
+      req.on('data', c => { raw += c })
+      req.on('end', async () => {
+        await new Promise(r => setTimeout(r, state.apiKeyCreateDelayMs))
+        if (state.apiKeyCreateFail) return send(res, state.apiKeyCreateFail.status, state.apiKeyCreateFail.body)
+        const body = JSON.parse(raw || '{}')
+        const name = typeof body.name === 'string' ? body.name.trim() : ''
+        if (!name) return send(res, 400, { error: 'Invalid request', details: ['name: Give the key a name.'] })
+        const n = state.apiKeys.length + 1
+        const apiKey = { id: `key-${n}`, name, key_prefix: `mock${n}`, scopes: body.scopes, created_at: new Date().toISOString(), last_used_at: null }
+        state.apiKeys.push(apiKey)
+        send(res, 201, { apiKey, token: `smj_mock${n}_SYNTHETIC-NOT-A-REAL-KEY` })
+      })
+      return
+    }
+    if (p.startsWith('/api/api-keys/') && req.method === 'DELETE') {
+      state.apiKeys = state.apiKeys.filter(k => k.id !== p.split('/')[3])
+      return send(res, 200, { revoked: true })
+    }
     return send(res, 404, { error: 'not_found' })
   }
 

@@ -25,9 +25,16 @@ export function classifyResponse(status, data) {
   if (hasApiError && data.error === UNREACHABLE) return { code: UNREACHABLE, message: UNREACHABLE_MESSAGE }
   if (!hasApiError && [502, 503, 504].includes(status)) return { code: UNREACHABLE, message: UNREACHABLE_MESSAGE }
   if (status === 401) return { code: 'unauthorized', message: 'Your session ended. Sign in again.' }
-  if (status === 403) return { code: 'forbidden', message: "You don't have access to this." }
-  if (status === 429) return { code: 'rate_limited', message: 'Too many requests. Wait a moment and try again.' }
   const text = hasApiError ? data.error : ''
+  const plainServerText = text && !/^[a-z][a-z0-9_]*$/.test(text) ? text : ''
+  // 403 messages from the API say what is missing (e.g. which role is needed); keep them.
+  if (status === 403) return { code: 'forbidden', message: plainServerText || "You don't have access to this." }
+  if (status === 429) return { code: 'rate_limited', message: plainServerText || 'Too many requests. Wait a moment and try again.' }
+  // Validation failures carry the reasons in `details` ("name: Give the key a name."): show the reasons.
+  if (status === 400 && Array.isArray(data?.details) && data.details.length) {
+    const reasons = data.details.filter(d => typeof d === 'string').map(d => d.replace(/^[\w.]*:\s*/, '')).filter(Boolean)
+    if (reasons.length) return { code: 'invalid_request', message: reasons.join(' ') }
+  }
   const code = /^[a-z][a-z0-9_]*$/.test(text) ? text : undefined
   const message = data?.message || (code ? '' : text) || `The server returned an error (${status}).`
   return { code, message }
