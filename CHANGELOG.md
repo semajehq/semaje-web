@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to semaje-web. Versions follow [Semantic Versioning](https://semver.org).
+Release flow: add a `## [X.Y.Z] - YYYY-MM-DD` section, set `version` in `package.json`
+(`npm version --no-git-tag-version X.Y.Z`) and the README image pin to `X.Y.Z`, merge, then push
+tag `vX.Y.Z`. CI publishes `ghcr.io/semajehq/semaje-web:X.Y.Z` from the tag.
+
+## [Unreleased]
+
+## [2.1.0] - 2026-12-22
+
+### Added
+- Single sign-on: a "Sign in with <provider>" button when the API runs `AUTH_ADAPTER=oidc`,
+  and the `/login/callback` page that redeems the one-time hand-off. The sign-in mode is read
+  from the API at runtime (`GET /api/health`); `VITE_AUTH_MODE` is only the fallback while the
+  API is unreachable.
+- Meetings: a meeting bot screen (join, Cancel before admission, Stop & transcribe once in the
+  call) and calendar (ICS) feeds.
+- Local AI: pick from installed models; the provider list shows only what is configured.
+- Rendered end-to-end suite (Playwright) runs in CI on every push and pull request; the image
+  is published only after it passes.
+
+### Changed
+- Server, language and error states say what is true: the app stays usable while the API is
+  offline, language coverage is described as a route rather than proven accuracy, and
+  speech-model status matches engine readiness.
+- Settings: a section list on every Settings page; simpler Integrations page.
+- Licensed under Apache-2.0.
+
+### Fixed
+- Sign-in errors show the server's message instead of "Your session ended".
+- API keys: a blank name is explained, double-create is prevented, revoke asks first.
+- Team login detection, mobile capture and authenticated exports.
+- "Record again" is disabled while recording is blocked.
+
+## [2.0.0]
+
+First tagged release.

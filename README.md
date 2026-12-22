@@ -77,7 +77,7 @@ By default it looks in the sibling `semaje-meeting-bot` checkout.
 ## Image
 
 ```bash
-docker run -p 8080:80 -e SEMAJE_API_UPSTREAM=api:3001 ghcr.io/semajehq/semaje-web:2.0.0
+docker run -p 8080:80 -e SEMAJE_API_UPSTREAM=api:3001 ghcr.io/semajehq/semaje-web:2.1.0
 ```
 
 | Variable | Default | Meaning |
