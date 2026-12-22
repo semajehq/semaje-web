@@ -263,13 +263,13 @@ export default function TranscriptDetailPage() {
         {shareUrl && <div className="share-confirm"><CheckCircle2 size={14} /> Link copied</div>}
         {!!Object.values(integrations?.adapters || {}).some(Boolean) && (
           <div className="delivery-control">
-            <Send size={14} />
-            <select value={deliveryAdapter} onChange={event => setDeliveryAdapter(event.target.value)}>
+            <Send size={14} aria-hidden="true" />
+            <select aria-label="Send to" value={deliveryAdapter} onChange={event => setDeliveryAdapter(event.target.value)}>
               {Object.entries(integrations.adapters).filter(([, active]) => active).map(([key]) => <option key={key} value={key}>{key}</option>)}
             </select>
-            <select value={deliveryFormat} onChange={event => setDeliveryFormat(event.target.value)}><option value="md">notes</option><option value="json">JSON</option><option value="actions.csv">actions</option></select>
-            {deliveryAdapter === 'email' && <input type="email" value={recipient} onChange={event => setRecipient(event.target.value)} placeholder="Recipient" />}
-            <button onClick={deliver}>Send</button>
+            <select aria-label="Format" value={deliveryFormat} onChange={event => setDeliveryFormat(event.target.value)}><option value="md">notes</option><option value="json">JSON</option><option value="actions.csv">actions</option></select>
+            {deliveryAdapter === 'email' && <input type="email" value={recipient} onChange={event => setRecipient(event.target.value)} placeholder="Recipient" aria-label="Recipient email" />}
+            <button type="button" onClick={deliver}>Send</button>
             {deliveryMessage && <span>{deliveryMessage}</span>}
           </div>
         )}

@@ -22,8 +22,33 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  e2e:
+    # Rendered UI tests (desktop and phone widths, offline states, sign-in) against the in-process mock API.
+    # Playwright is kept out of package.json; it is installed here, pinned to the version used locally.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright 1.65.1 and Chromium
+        run: |
+          npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright@1.65.1
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - run: npm run test:e2e
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/pw/node_modules/playwright/index.mjs
+          E2E_SCREENSHOTS: ${{ runner.temp }}/e2e-shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots
+          path: ${{ runner.temp }}/e2e-shots
+
   image:
-    needs: test
+    needs: [test, e2e]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

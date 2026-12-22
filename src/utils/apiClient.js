@@ -1,5 +1,6 @@
 // semaje platform API client — token custody + library/jobs/share calls.
 // The single HTTP client for the web app.
+import { UNREACHABLE, UNREACHABLE_MESSAGE, classifyResponse } from './serviceStatus.js'
 
 const ACCESS_KEY = 'semaje_access_token'
 const REFRESH_KEY = 'semaje_refresh_token'
@@ -42,7 +43,14 @@ export async function api(path, opts = {}, retried = false) {
   const headers = { ...(opts.headers || {}) }
   const token = getAccessToken()
   if (token) headers['Authorization'] = `Bearer ${token}`
-  const res = await fetch(path, { ...opts, headers })
+  let res
+  try {
+    res = await fetch(path, { ...opts, headers })
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error
+    // The browser never reached a server: API down, no network, or CORS/DNS failure.
+    throw new ApiError(UNREACHABLE_MESSAGE, { code: UNREACHABLE, cause: error })
+  }
   if (res.status === 401 && !retried && getRefreshToken()) {
     if (await refreshAccess()) return api(path, opts, true)
   }
@@ -50,9 +58,15 @@ export async function api(path, opts = {}, retried = false) {
 }
 
 async function json(res) {
-  const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || `Server error ${res.status}`)
-  return data
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw errorFor(res.status, data)
+  return data || {}
+}
+
+/** ApiError for a non-OK response, with plain wording and a stable code. */
+export function errorFor(status, data) {
+  const { code, message } = classifyResponse(status, data)
+  return new ApiError(message, { status, code, body: data || {} })
 }
 
 // The same web image can sit in front of either deployment mode.
@@ -71,8 +85,20 @@ export async function platformStatus() {
 }
 
 // ── Auth ─────────────────────────────────────────────────────
+// On sign-in endpoints a 401/403 is the answer ("wrong password", "this sign-in has expired"),
+// not a lapsed session, so show the server's own sentence instead of "Your session ended".
+export async function authJson(res) {
+  const data = await res.json().catch(() => null)
+  if (res.ok) return data || {}
+  const text = typeof data?.error === 'string' && !/^[a-z][a-z0-9_]*$/.test(data.error) ? data.error : ''
+  if ((res.status === 401 || res.status === 403) && text) {
+    throw new ApiError(text, { status: res.status, code: res.status === 401 ? 'auth_failed' : 'forbidden', body: data })
+  }
+  throw errorFor(res.status, data)
+}
+
 export async function register(email, password, displayName) {
-  const data = await json(await fetch('/api/auth/register', {
+  const data = await authJson(await fetch('/api/auth/register', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password, displayName }),
   }))
@@ -81,7 +107,7 @@ export async function register(email, password, displayName) {
 }
 
 export async function login(email, password) {
-  const data = await json(await fetch('/api/auth/token', {
+  const data = await authJson(await fetch('/api/auth/token', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
   }))
@@ -89,8 +115,32 @@ export async function login(email, password) {
   return data.user
 }
 
+/** Whether this server offers single sign-on (public; no session needed). Never throws. */
+export async function getSsoConfig() {
+  try {
+    const res = await fetch('/api/auth/oidc/config')
+    if (!res.ok) return { enabled: false, passwordLogin: true }
+    return await res.json()
+  } catch { return { enabled: false, passwordLogin: true, unreachable: true } }
+}
+
+/** Full-page navigation to the identity provider (the API sets a browser-binding cookie, then redirects). */
+export function ssoStartUrl(returnTo = '/') {
+  return `/api/auth/oidc/start?return=${encodeURIComponent(returnTo)}`
+}
+
+/** Redeem the single-use hand-off code from /login/callback#handoff=… for session tokens. */
+export async function exchangeSsoHandoff(handoff) {
+  const data = await authJson(await fetch('/api/auth/oidc/exchange', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ handoff }),
+  }))
+  setTokens(data)
+  return data.user
+}
+
 export async function acceptInvite(token, password, displayName) {
-  const data = await json(await fetch('/api/auth/invites/accept', {
+  const data = await authJson(await fetch('/api/auth/invites/accept', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ token, password, displayName }),
   }))
@@ -299,16 +349,40 @@ export async function retryJob(id) {
   return (await json(await api(`/api/jobs/${id}/retry`, { method: 'POST' }))).job
 }
 
-export async function pollJob(id, { intervalMs = 2000, onProgress } = {}) {
+/** Error pollJob throws when the server stays unreachable while it follows a job. Callers add what they know. */
+export const LOST_CONNECTION_MESSAGE = 'Lost the connection to the server while following this job.'
+
+/**
+ * Poll a job until it ends. A short outage (API restart, proxy hiccup) does not fail the
+ * transcription: up to `maxOutages` consecutive unreachable polls are retried with backoff.
+ */
+export async function pollJob(id, { intervalMs = 2000, onProgress, onOutage, maxOutages = 5, sleep = ms => new Promise(r => setTimeout(r, ms)), fetchJob = getJob } = {}) {
+  let outages = 0
   for (;;) {
-    const job = await getJob(id)
+    let job
+    try {
+      job = await fetchJob(id)
+    } catch (error) {
+      if (error?.code !== UNREACHABLE) throw error
+      outages += 1
+      if (outages > maxOutages) throw new ApiError(LOST_CONNECTION_MESSAGE, { code: 'connection_lost', cause: error })
+      onOutage?.(outages)
+      await sleep(intervalMs * 2 ** (outages - 1))
+      continue
+    }
+    outages = 0
     onProgress?.(job)
     if (['succeeded', 'failed', 'canceled'].includes(job.status)) return job
-    await new Promise(r => setTimeout(r, intervalMs))
+    await sleep(intervalMs)
   }
 }
 
 // ── API keys ─────────────────────────────────────────────────
+// ── Server health (public, no auth) ─────────────────────────
+export async function getHealth({ signal } = {}) {
+  return json(await api('/api/health', { signal, cache: 'no-store' }))
+}
+
 // ── Languages + speech synthesis ────────────────────────────
 let languagesCache = null
 export async function listLanguages() {
@@ -412,6 +486,18 @@ export async function saveLlmSettings(config) {
   }))).config
 }
 
+export async function getLlmProviders() {
+  return (await json(await api('/api/admin/llm/providers'))).providers
+}
+
+/** Installed models at a local route. Resolves with { status, models, message } for every outcome the server can name. */
+export async function discoverLlmModels(adapter, endpoint) {
+  return json(await api('/api/admin/llm/models', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ adapter, endpoint }),
+  }))
+}
+
 export async function testLlmSettings(config) {
   return json(await api('/api/admin/llm/test', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -422,8 +508,8 @@ export async function testLlmSettings(config) {
 // ── Meeting bot (contract: semaje services/meeting-bot/contract.md, Public API) ──
 /** Error with the HTTP status and the API's error code, for callers that branch on them. */
 export class ApiError extends Error {
-  constructor(message, { status, code, body } = {}) {
-    super(message)
+  constructor(message, { status, code, body, cause } = {}) {
+    super(message, cause ? { cause } : undefined)
     this.name = 'ApiError'
     this.status = status
     this.code = code
@@ -449,6 +535,8 @@ async function botJson(res) {
   const data = parsed && typeof parsed === 'object' ? parsed : {}
   if (res.ok) return data
   if (res.status === 503 && data.error === 'meeting_bot_not_configured') throw new MeetingBotNotConfiguredError(data)
+  if (!parsed && [502, 503, 504].includes(res.status)) throw errorFor(res.status, null)
+  if (data.error === UNREACHABLE) throw errorFor(res.status, data)
   // The platform sends either a machine code ({error: 'meeting_bot_not_configured'}) or a
   // sentence ({error: 'Run is already complete.'}). Only snake_case values count as codes.
   const errorText = typeof data.error === 'string' ? data.error : undefined

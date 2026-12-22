@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { Mic, Square, Copy, Check, Download, Trash2, Loader2, AlertTriangle } from 'lucide-react'
 
-export default function LiveTranscription({ liveTranscribe, isBlocked }) {
+export default function LiveTranscription({ liveTranscribe, blockedReason = '' }) {
   const { isRecording, isProcessing, segments, error, startRecording, stopRecording, clearSegments } = liveTranscribe
   const [copied, setCopied] = useState(false)
+  const [localError, setLocalError] = useState('')
 
   const fullText = segments.filter(s => s.status === 'done').map(s => s.text).join('\n\n')
 
   const handleStart = () => {
-    if (isBlocked) return
+    if (blockedReason) { setLocalError(blockedReason); return }
+    setLocalError('')
     startRecording()
   }
 
@@ -28,7 +30,7 @@ export default function LiveTranscription({ liveTranscribe, isBlocked }) {
     URL.revokeObjectURL(url)
   }
 
-  const displayError = error || (isBlocked ? 'The speech service is offline. Try again when it reconnects.' : '')
+  const displayError = error || localError
 
   return (
     <div className="rounded-xl border overflow-hidden" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
@@ -36,8 +38,8 @@ export default function LiveTranscription({ liveTranscribe, isBlocked }) {
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'var(--border)' }}>
         <span className="text-xs font-display font-bold uppercase tracking-widest flex items-center gap-2" style={{ color: 'var(--accent)' }}>
-          <Mic size={13} />
-          Live Recording
+          <Mic size={13} aria-hidden="true" />
+          Microphone
         </span>
         <div className="flex gap-2">
           {isRecording && (
@@ -82,7 +84,7 @@ export default function LiveTranscription({ liveTranscribe, isBlocked }) {
         <div className="flex items-center gap-3 px-5 py-2.5 border-b" style={{ borderColor: 'var(--border)', background: 'rgba(var(--accent-rgb),0.08)' }}>
           <span className="w-2 h-2 rounded-full" style={{ background: 'var(--success)' }} />
           <span className="text-xs font-mono" style={{ color: 'var(--muted)' }}>
-            Saved to library
+            Saved to your Library
           </span>
         </div>
       )}
@@ -103,7 +105,7 @@ export default function LiveTranscription({ liveTranscribe, isBlocked }) {
 
       {/* Error */}
       {displayError && (
-        <div className="flex items-start gap-2 px-5 py-3 text-xs font-mono border-b" style={{ color: '#f87171', borderColor: 'var(--border)' }}>
+        <div role="alert" className="flex items-start gap-2 px-5 py-3 text-sm border-b" style={{ color: 'var(--danger)', borderColor: 'var(--border)' }}>
           <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" />
           {displayError}
         </div>
@@ -114,7 +116,8 @@ export default function LiveTranscription({ liveTranscribe, isBlocked }) {
         <div className="flex flex-col items-center gap-4 py-12">
           <button
             onClick={handleStart}
-            disabled={isBlocked}
+            disabled={isRecording || !!blockedReason}
+            aria-label="Start recording"
             className="w-20 h-20 rounded-full flex items-center justify-center transition-all hover:scale-105 active:scale-95"
             style={{
               background: 'rgba(var(--accent-rgb),0.06)',
@@ -124,16 +127,16 @@ export default function LiveTranscription({ liveTranscribe, isBlocked }) {
           >
             <Mic size={32} style={{ color: 'var(--accent)' }} />
           </button>
-          <p className="text-xs font-mono" style={{ color: 'var(--muted)' }}>
-            Click to start recording
+          <p className="text-sm" style={{ color: 'var(--muted)' }}>
+            {blockedReason || 'Press to start. Your browser will ask to use the microphone.'}
           </p>
         </div>
       )}
 
       {/* Listening placeholder — recording but no segments yet */}
       {isRecording && segments.length === 0 && (
-        <div className="px-5 py-8 text-center text-xs font-mono" style={{ color: 'var(--muted)' }}>
-          Listening… speak now
+        <div role="status" className="px-5 py-8 text-center text-sm" style={{ color: 'var(--muted)' }}>
+          Listening. Start speaking.
         </div>
       )}
 
@@ -176,7 +179,7 @@ export default function LiveTranscription({ liveTranscribe, isBlocked }) {
             <div className="pt-3 flex justify-center border-t" style={{ borderColor: 'var(--border)' }}>
               <button
                 onClick={handleStart}
-                disabled={isBlocked}
+                disabled={!!blockedReason}
                 className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-mono border transition-all"
                 style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
               >

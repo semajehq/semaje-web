@@ -1,0 +1,36 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { accuracyEvidence, modelStatus } from '../src/utils/modelState.js'
+
+// Shapes captured read-only from a running instance (/api/admin/stt and /api/health), 2026-12-22.
+const ctc = { backend: 'omnilingual', id: 'omniASR_CTC_300M_v2', family: 'omnilingual', active: true, installed: true, cachedBytes: 0, available: true, accuracy: 'good', diskMb: 1300 }
+const base = { backend: 'faster-whisper', id: 'base', family: 'whisper', active: true, installed: true, cachedBytes: 147888061, available: true, accuracy: 'good' }
+const engines = { whisper: { model: 'base', ready: true }, omnilingual: { model: 'omniASR_CTC_300M_v2', ready: true } }
+
+test('the observed mismatch: active + installed + cachedBytes 0 + engine ready is "In use, ready", not "not cached"', () => {
+  const s = modelStatus(ctc, engines)
+  assert.equal(s.key, 'ready')
+  assert.match(s.detail, /size not reported/)
+  assert.doesNotMatch(JSON.stringify(s), /not cached/)
+  assert.equal(modelStatus(base, engines).detail, '141 MB on disk')
+})
+
+test('active but the engine is not ready, or the files are missing, is never shown as ready', () => {
+  assert.equal(modelStatus(ctc, { omnilingual: { model: 'omniASR_CTC_300M_v2', ready: false } }).key, 'selected-not-loaded')
+  assert.equal(modelStatus(ctc, {}).key, 'selected-not-loaded', 'speech service offline')
+  assert.equal(modelStatus(ctc, { omnilingual: { model: 'omniASR_LLM_1B_v2', ready: true } }).key, 'selected-not-loaded', 'a different model is loaded')
+  assert.equal(modelStatus({ ...ctc, installed: false }, {}).key, 'selected-missing')
+  assert.equal(modelStatus({ ...ctc, installed: false }, engines).key, 'ready', 'a running engine outranks the cache scan')
+  assert.equal(modelStatus({ ...ctc, active: false, installed: false }, engines).key, 'not-downloaded')
+  assert.equal(modelStatus({ ...ctc, available: false }, engines).key, 'unavailable')
+})
+
+test('accuracy: measured models cite results; everything else says it was not measured', () => {
+  assert.equal(accuracyEvidence(ctc).measured, true)
+  assert.match(accuracyEvidence(ctc).summary, /Swahili CER 4\.9%/)
+  const large = accuracyEvidence({ backend: 'faster-whisper', id: 'large-v3', accuracy: 'highest' })
+  assert.equal(large.measured, false)
+  assert.equal(large.summary, 'Not measured here')
+  assert.match(large.detail, /authors rank it "highest"/)
+  assert.equal(accuracyEvidence({ backend: 'whisper.cpp', id: 'base', accuracy: 'good' }).measured, false, 'same weights, different runtime: not claimed')
+})

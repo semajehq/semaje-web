@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react'
 import { loadTaskCatalog } from './useTaskCatalog'
 import { defaultOptions } from '../utils/tasks'
 import { ingestAudio, pollJob, getTranscript } from '../utils/apiClient'
+import { jobStatusLabel, transcribeFailureMessage } from '../utils/serviceStatus'
 
 const LANGUAGE_KEY = 'semaje_language'
 const ENGINE_KEY = 'semaje_engine'
@@ -49,8 +50,10 @@ export function useTranscribe() {
     setSavedId(null)
     setJobId(null)
 
+    let stage = 'upload'
+    let lastJob = null
     try {
-      setStatus('Uploading recording...')
+      setStatus(`Uploading ${file.name}…`)
       const { job } = await ingestAudio(file, {
         task,
         options: { ...options, ...(engine !== 'auto' ? { engine } : {}) },
@@ -59,18 +62,22 @@ export function useTranscribe() {
         title: file.name.replace(/\.[^.]+$/, ''),
         captureMeta: { client: 'web', lastModified: file.lastModified, size: file.size, type: file.type },
       })
+      stage = 'job'
+      lastJob = job
       setJobId(job.id)
-      setStatus('Waiting for a worker...')
+      setStatus('Uploaded. Waiting to start…')
       const done = await pollJob(job.id, {
-        onProgress: j => setStatus(j.status === 'running' ? `Transcribing... ${j.progress}%` : `Job ${j.status}...`),
+        onProgress: j => { lastJob = j; setStatus(`${jobStatusLabel(j)}…`) },
+        onOutage: () => setStatus('Lost the connection to the server. Reconnecting…'),
       })
-      if (done.status !== 'succeeded') throw new Error(done.error || `Job ${done.status}`)
+      if (done.status === 'canceled') throw new Error('This transcription was canceled.')
+      if (done.status !== 'succeeded') throw new Error(done.error ? `Transcription failed: ${done.error}` : 'Transcription failed. You can retry it from Recent.')
       const t = await getTranscript(done.transcript_id)
       setSavedId(t.id)
       setTranscript(t.result ? String(t.result) : t.text)
-      setStatus('Done!')
+      setStatus('Done')
     } catch (err) {
-      setError(err.message || 'Transcription failed. Please try again.')
+      setError(transcribeFailureMessage({ stage, error: err, lastJob }))
       setStatus('')
     } finally {
       setLoading(false)

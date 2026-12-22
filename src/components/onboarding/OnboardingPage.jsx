@@ -131,7 +131,7 @@ export default function OnboardingPage() {
               <div>
                 <div className="text-sm font-semibold">Fully local, fully open source</div>
                 <p className="text-xs muted mt-1">
-                  Speech recognition (Whisper + Omnilingual ASR, 1,600+ languages) and text-to-speech
+                  Speech recognition (Whisper + Omnilingual ASR; about 1,600 languages listed, accuracy measured for a few) and text-to-speech
                   (Piper) run on your own server. No audio leaves your infrastructure.
                 </p>
               </div>

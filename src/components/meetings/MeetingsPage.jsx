@@ -1,23 +1,27 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bot, CalendarPlus, CheckCircle2, Clock, FileAudio, Search, Sparkles, Users } from 'lucide-react'
+import { EmptyState, ErrorState, Loading } from '../ui/States'
+import { useContext } from 'react'
+import { AppContext } from '../../context/AppContext'
 import { listTranscripts } from '../../utils/apiClient'
 import { useMeetingBot } from '../../hooks/useMeetingBot'
 import BotInviteForm, { BotNotConfigured, BotStatusNotes } from './BotInviteForm'
 import BotRunList from './BotRunList'
 import CalendarFeedsPanel from './CalendarFeedsPanel'
 
-const channels = ['All', 'Sales', 'Customer calls', 'Internal', 'Research']
-
 function looksLikeMeeting(row) {
   return row.source === 'meeting' || row.task === 'meeting' || /meeting|standup|sync|call|review/i.test(row.title || '')
 }
 
 export default function MeetingsPage() {
+  const { server } = useContext(AppContext)
+  const offline = server.state === 'offline'
   const [q, setQ] = useState('')
-  const [channel, setChannel] = useState('All')
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [attempt, setAttempt] = useState(0)
   const bot = useMeetingBot()
   const botOff = bot.status?.configured === false
   const completedRuns = bot.runs.filter(run => run.state === 'complete').length
@@ -25,13 +29,13 @@ export default function MeetingsPage() {
   // Reload the notebook when a bot run finishes so its transcript shows up without a page refresh.
   useEffect(() => {
     let alive = true
-    setLoading(true)
+    setLoading(true); setError(null)
     listTranscripts({ q, limit: 60 })
       .then(items => { if (alive) setRows(items.filter(looksLikeMeeting)) })
-      .catch(() => {})
+      .catch(err => { if (alive) { setRows([]); setError(err) } })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
-  }, [q, completedRuns])
+  }, [q, completedRuns, attempt, offline])
 
   const stats = useMemo(() => {
     const total = rows.length
@@ -46,18 +50,17 @@ export default function MeetingsPage() {
         <div className="app-panel signal-card p-5 sm:p-6 reveal-in">
           <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
             <div>
-              <p className="eyebrow">Meetings</p>
-              <h1 className="mt-2 text-3xl font-semibold tracking-tight">Meeting notebook</h1>
+              <h1 className="text-3xl font-semibold tracking-tight">Meetings</h1>
               <p className="mt-2 text-sm muted max-w-2xl">
-                Capture calls, turn them into summaries and action items, then route notes to the right channel.
+                Transcripts of your calls in one place. Upload a recording, or invite the meeting bot if it is set up.
               </p>
             </div>
             <Link to="/" className="primary-button">
-              <CalendarPlus size={16} /> Capture meeting
+              <CalendarPlus size={16} aria-hidden="true" /> Upload a meeting
             </Link>
           </div>
 
-          <div className="mt-5 grid gap-3 sm:grid-cols-3">
+          {!error && !loading && <div className="mt-5 grid gap-3 sm:grid-cols-3">
             {[
               ['Meetings', stats.total, Users],
               ['Completed notes', stats.completed, CheckCircle2],
@@ -69,36 +72,19 @@ export default function MeetingsPage() {
                 <div className="text-xs muted">{label}</div>
               </div>
             ))}
-          </div>
+          </div>}
 
           <div className="mt-5 flex flex-col md:flex-row gap-3">
             <div className="field-row flex-1">
-              <Search size={16} style={{ color: 'var(--muted)' }} />
-              <input className="field-input" placeholder="Search meetings, decisions, customers..." value={q} onChange={e => setQ(e.target.value)} />
-            </div>
-            <div className="flex gap-2 overflow-x-auto">
-              {channels.map(item => (
-                <button
-                  key={item}
-                  className="secondary-button whitespace-nowrap"
-                  style={item === channel ? { borderColor: 'var(--accent)', color: 'var(--accent)' } : null}
-                  onClick={() => setChannel(item)}
-                >
-                  {item}
-                </button>
-              ))}
+              <Search size={16} style={{ color: 'var(--muted)' }} aria-hidden="true" />
+              <input type="search" disabled={offline} aria-label="Search meetings" className="field-input" placeholder="Search meeting transcripts…" value={q} onChange={e => setQ(e.target.value)} />
             </div>
           </div>
         </div>
 
         <aside className="app-panel p-4 reveal-in stagger-1" aria-labelledby="bot-invite-heading">
-          <div className="bot-radar mb-4" aria-hidden="true">
-            <div className="bot-core">
-              <Bot size={20} />
-            </div>
-          </div>
           <h2 id="bot-invite-heading" className="flex items-center gap-2 text-sm font-semibold"><Bot size={16} aria-hidden="true" /> Meeting bot</h2>
-          {botOff ? <BotNotConfigured /> : (
+          {offline ? <p className="mt-2 text-sm muted">The meeting bot can't be checked or invited while the server is offline.</p> : botOff ? <BotNotConfigured /> : (
             <>
               <p className="mt-2 text-xs muted">
                 Send a visible notetaker to a Meet, Teams, or Zoom call. The host admits it, it records the audio, and semaje transcribes it here.
@@ -110,7 +96,7 @@ export default function MeetingsPage() {
         </aside>
       </section>
 
-      <section className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start empty:hidden">
+      {!offline && <section className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start empty:hidden">
         {(!botOff || bot.runs.length > 0 || bot.notice || bot.listFatal) && (
           <section className="app-panel p-5 reveal-in" aria-labelledby="bot-runs-heading">
             <h2 id="bot-runs-heading" className="font-semibold mb-3">Bot runs</h2>
@@ -119,30 +105,27 @@ export default function MeetingsPage() {
         )}
         {/* Same read access as runs: unmount on 401/403 so cached feeds go away; remounting refetches. */}
         {!bot.listFatal && <CalendarFeedsPanel canAdd={!botOff} onRunsChanged={bot.refresh} onNotConfigured={bot.markNotConfigured} />}
-      </section>
+      </section>}
 
       <section className="mt-5 grid gap-3">
-        {loading && <p className="text-sm muted">Loading meetings...</p>}
-        {!loading && rows.length === 0 && (
-          <div className="soft-panel p-8 text-center">
-            <FileAudio size={28} className="mx-auto mb-3" style={{ color: 'var(--accent)' }} />
-            <p className="text-sm muted">No meeting transcripts yet. Capture or upload a meeting to start building your notebook.</p>
-          </div>
+        {loading && <Loading label="Loading meeting transcripts…" />}
+        {!loading && error && <ErrorState error={error} what="Meeting transcripts" onRetry={() => setAttempt(n => n + 1)} />}
+        {!loading && !error && rows.length === 0 && (
+          <EmptyState icon={FileAudio} title={q ? 'No meetings match your search' : 'No meeting transcripts yet'}>
+            {q ? 'Try other words.' : 'Upload a meeting recording to see it here.'}
+          </EmptyState>
         )}
         {rows.map(row => (
           <Link key={row.id} to={`/t/${row.id}`} className="app-panel p-4 grid gap-3 md:grid-cols-[1fr_auto] md:items-center reveal-in">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <Sparkles size={15} style={{ color: 'var(--accent)' }} />
+                <Sparkles size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" />
                 <h2 className="font-semibold truncate">{row.title}</h2>
               </div>
               <p className="text-sm muted mt-1 truncate">{row.preview}</p>
               <p className="text-xs muted mt-2">{row.task} · {row.source} · {new Date(row.created_at).toLocaleString()}</p>
             </div>
-            <div className="flex gap-2">
-              <span className="secondary-button">Summary</span>
-              <span className="secondary-button">Actions</span>
-            </div>
+
           </Link>
         ))}
       </section>

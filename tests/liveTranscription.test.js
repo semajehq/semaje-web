@@ -11,8 +11,9 @@ test('offline status controls the warning and both recording starts, but never S
   })
   t.after(() => vite.close())
   const { default: LiveTranscription } = await vite.ssrLoadModule('/src/components/LiveTranscription.jsx')
+  const OFFLINE = 'The microphone needs the Semaje server, and it is offline right now.'
   const render = (isBlocked, segments = [], isRecording = false) => renderToStaticMarkup(
-    createElement(LiveTranscription, { isBlocked, liveTranscribe: { segments, isRecording } })
+    createElement(LiveTranscription, { blockedReason: isBlocked ? OFFLINE : '', liveTranscribe: { segments, isRecording } })
   )
   function disabled(html, label) {
     const button = html.match(/<button\b.*?<\/button>/gs)?.find(tag => tag.includes(label))
@@ -23,7 +24,7 @@ test('offline status controls the warning and both recording starts, but never S
   const previous = [{ id: 1, status: 'done', text: 'Hello' }]
   for (const isBlocked of [true, false]) {
     const idle = render(isBlocked)
-    assert.equal(idle.includes('The speech service is offline.'), isBlocked, 'warning should follow service status')
+    assert.equal(idle.includes(OFFLINE), isBlocked, 'warning should follow service status')
     assert.equal(disabled(idle, 'Start recording'), isBlocked)
     assert.equal(disabled(render(isBlocked, previous), 'Record again'), isBlocked)
   }

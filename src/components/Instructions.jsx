@@ -15,7 +15,7 @@ const steps = [
   {
     icon: Mic,
     title: 'Speech pipeline',
-    description: 'Open-source speech recognition (Whisper + Omnilingual ASR, 1,600+ languages) runs on your server, then the local task model formats, summarizes, translates, or structures the result.',
+    description: 'Open-source speech recognition (Whisper + Omnilingual ASR; about 1,600 languages listed, accuracy measured for a few) runs on your server, then the local task model formats, summarizes, translates, or structures the result.',
   },
   {
     icon: FileText,

@@ -27,9 +27,10 @@ export default function TranscriptOutput({ transcript, status, error, loading, s
       {/* Header */}
       <div className="flex flex-wrap gap-2 items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'var(--border)' }}>
         <span className="text-xs font-display font-bold uppercase tracking-widest flex items-center gap-2" style={{ color: 'var(--accent)' }}>
-          <FileText size={13} />
+          <FileText size={13} aria-hidden="true" />
           Transcript
         </span>
+        {savedId && !loading && <Link to={`/t/${savedId}`} className="text-xs" style={{ color: 'var(--accent)' }}>Open in Library</Link>}
         {transcript && (
           <div className="flex gap-2">
             <button onClick={handleCopy}
@@ -48,16 +49,15 @@ export default function TranscriptOutput({ transcript, status, error, loading, s
 
       {/* Content */}
       <div className="p-5 min-h-[120px]" aria-live="polite">
-        {savedId && <Link className="inline-block mb-3 text-sm underline" to={`/t/${savedId}`}>Open saved transcript</Link>}
         {savedId && !transcript && <p>No speech detected. Try a clearer recording or select the spoken language.</p>}
         {loading && (
-          <div className="flex items-center gap-3 text-xs font-mono" style={{ color: 'var(--muted)' }}>
+          <div role="status" aria-live="polite" className="flex items-center gap-3 text-sm" style={{ color: 'var(--muted)' }}>
             <Loader2 size={14} className="animate-spin" style={{ color: 'var(--accent)' }} />
             {status}
           </div>
         )}
         {error && (
-          <div className="flex items-start gap-2 text-xs font-mono" style={{ color: '#f87171' }}>
+          <div role="alert" className="flex items-start gap-2 text-sm" style={{ color: 'var(--danger)' }}>
             <AlertTriangle size={14} className="flex-shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
