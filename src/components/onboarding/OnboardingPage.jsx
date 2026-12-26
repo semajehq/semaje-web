@@ -2,6 +2,7 @@ import { useContext, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AppContext } from '../../context/AppContext'
 import { Building2, Check, FileAudio, Mic, MonitorSpeaker, Puzzle, Search, ShieldCheck } from 'lucide-react'
+import PageHead from '../ui/PageHead'
 
 const useCases = [
   { id: 'meetings', label: 'Meetings', detail: 'Calls, decisions, action items' },
@@ -44,19 +45,12 @@ export default function OnboardingPage() {
   }
 
   return (
-    <main className="min-h-[calc(100vh-5rem)] w-full max-w-6xl mx-auto px-4 sm:px-6 py-8 lg:py-12">
+    <>
+    <PageHead title="Set up the workspace before the first transcript." lede="Semaje is your self-hosted meeting assistant: capture calls, generate summaries and action items, share highlights, and build a searchable memory of team conversations." />
+    <main className="page">
       <section className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr] items-start">
         <div className="app-panel p-6 sm:p-8">
-          <div className="eyebrow">Welcome to semaje</div>
-          <h1 className="mt-4 text-4xl sm:text-5xl font-semibold tracking-tight leading-[1.02] break-words max-w-[10ch] sm:max-w-xl">
-            Set up the workspace before the first transcript.
-          </h1>
-          <p className="mt-5 text-base leading-7 muted max-w-[30ch] sm:max-w-xl">
-            semaje is your self-hosted meeting assistant: capture calls, generate summaries and action items,
-            share highlights, and build a searchable memory of team conversations.
-          </p>
-
-          <div className="mt-8 grid gap-3">
+          <div className="grid gap-3">
             {[
               [ShieldCheck, account.mode === 'single-user' ? 'Single-user auth is enabled' : 'Team login is enabled'],
               [Search, 'Transcript search and exports are available'],
@@ -158,5 +152,6 @@ export default function OnboardingPage() {
         </div>
       </section>
     </main>
+    </>
   )
 }

@@ -6,6 +6,7 @@ import {
   PencilLine, Play, Plus, Save, Send, Sparkles, Trash2, UserRound, X,
 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
+import PageHead from '../ui/PageHead'
 import {
   createShare, deleteTranscript, exportTranscript, getTranscript, getTranscriptAudio,
   createActionItem, deliverTranscript, getIntegrations,
@@ -93,6 +94,7 @@ export default function TranscriptDetailPage() {
   }, [id])
 
   useEffect(() => {
+    if (!searchParams.has('at')) return // opened from the top, not from a search hit
     const at = Number(searchParams.get('at'))
     if (!Number.isFinite(at) || at < 0 || !transcript) return
     setTab('transcript')
@@ -231,21 +233,22 @@ export default function TranscriptDetailPage() {
   ]
 
   return (
+    <>
+    <PageHead title={transcript.title} width="92rem">
+      <div className="page-head-meta">
+        <span><Clock3 size={15} aria-hidden="true" /> {transcript.duration_sec ? `${Math.round(transcript.duration_sec / 60)} min` : 'duration n/a'}</span>
+        <span>{transcript.source}</span>
+        <span>{transcript.language || 'auto'}</span>
+        <span>{transcript.task}</span>
+        <span>{new Date(transcript.created_at).toLocaleString()}</span>
+      </div>
+    </PageHead>
     <main className="flex-1 w-full max-w-[92rem] mx-auto px-4 sm:px-6 py-6 lg:py-8">
       <button onClick={() => navigate(-1)} className="flex items-center gap-1 text-sm mb-4 muted">
         <ArrowLeft size={14} /> Notebook
       </button>
 
       <header className="transcript-masthead">
-        <div className="min-w-0">
-          <p className="eyebrow">{transcript.source} / {transcript.language || 'auto'}</p>
-          <h1>{transcript.title}</h1>
-          <div className="masthead-meta">
-            <span><Clock3 size={13} /> {transcript.duration_sec ? `${Math.round(transcript.duration_sec / 60)} min` : 'duration n/a'}</span>
-            <span>{transcript.task}</span>
-            <span>{new Date(transcript.created_at).toLocaleString()}</span>
-          </div>
-        </div>
         <div className="masthead-actions">
           <button className="icon-button p-2.5" onClick={copy} title="Copy transcript">{copied ? <Check size={16} /> : <Copy size={16} />}</button>
           {integrations?.sharing?.enabled !== false && <div className="share-control">
@@ -452,5 +455,6 @@ export default function TranscriptDetailPage() {
         </aside>
       </section>
     </main>
+    </>
   )
 }

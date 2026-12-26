@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, Cloud, FolderSync, Mail, MessageSquare, Plus, RefreshCcw, ShieldCheck, Trash2, Webhook, X } from 'lucide-react'
 import { createWebhook, deleteWebhook, getIntegrations } from '../../utils/apiClient'
 import { ErrorState, Loading } from '../ui/States'
+import PageHead from '../ui/PageHead'
 
 // Built-in destinations are configured by the server operator (environment variables), not in the
 // browser, so credentials never pass through this page. The page says which setting turns each on.
@@ -80,15 +81,10 @@ export default function IntegrationsPage() {
       : ''
 
   return (
-    <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 lg:py-8 flex flex-col gap-5 integrations-simple">
-      <section className="app-panel p-5 sm:p-6">
-        <p className="eyebrow">Integrations</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight" style={{ color: 'var(--text)' }}>Send transcripts to other tools</h1>
-        <p className="mt-2 text-sm" style={{ color: 'var(--muted)' }}>
-          <ShieldCheck size={14} aria-hidden="true" className="inline mr-1" />
-          Nothing leaves this server until it is set up here or by your server operator.
-        </p>
-      </section>
+    <>
+    <PageHead title="Send transcripts to other tools"
+      lede={<><ShieldCheck size={16} aria-hidden="true" className="inline mr-1" />Nothing leaves this server until it is set up here or by your server operator.</>} />
+    <main className="page flex flex-col gap-5 integrations-simple">
 
       {!data && !loadError && <Loading label="Loading integrations…" />}
       {loadError && <ErrorState error={loadError} what="Integrations" onRetry={load} />}
@@ -210,5 +206,6 @@ export default function IntegrationsPage() {
         </>
       )}
     </main>
+    </>
   )
 }

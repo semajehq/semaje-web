@@ -5,6 +5,7 @@ import {
   Check, Cpu, Download, Gauge, HardDrive, LoaderCircle, MemoryStick,
   RefreshCw, ServerCog, Trash2, Zap,
 } from 'lucide-react'
+import PageHead from '../ui/PageHead'
 import {
   activateSttModel, deleteSttModel, downloadSttModel, getSttRuntime,
 } from '../../utils/apiClient'
@@ -55,23 +56,18 @@ export default function ModelManagerPage() {
   }
 
   return (
-    <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 lg:py-8">
+    <>
+    <PageHead title="Speech models" lede="Two open-source engine families run side by side: Whisper for the languages it handles best, and Omnilingual ASR, whose authors list about 1,600 languages. Models and audio stay on this server.">
+      <button type="button" className="icon-button p-2.5" onClick={load} title="Refresh" aria-label="Refresh speech models">
+        <RefreshCw size={16} aria-hidden="true" />
+      </button>
+    </PageHead>
+    <main className="page">
       <section className="app-panel p-5 sm:p-6 overflow-hidden runtime-hero">
-        <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-5">
-          <div>
-            <p className="eyebrow">Local speech engines</p>
-            <h1 className="mt-2 text-3xl font-semibold">Speech models</h1>
-            <p className="mt-2 text-sm muted max-w-2xl">
-              Two open-source engine families run side by side: Whisper for the languages it handles best, and
-              Omnilingual ASR, whose authors list about 1,600 languages. Accuracy varies widely by language and
-              model size and has been measured here for only a few. Each request goes to the engine chosen for
-              its language. Models and audio stay on this server.
-            </p>
-          </div>
-          <button type="button" className="icon-button p-2.5" onClick={load} title="Refresh" aria-label="Refresh speech models">
-            <RefreshCw size={16} aria-hidden="true" />
-          </button>
-        </div>
+        <p className="text-sm muted max-w-2xl">
+          Accuracy varies widely by language and model size and has been measured here for only a few. Each request
+          goes to the engine chosen for its language.
+        </p>
 
         {runtime && (
           <div className="runtime-readout mt-6">
@@ -171,5 +167,6 @@ export default function ModelManagerPage() {
         </section>
       )}
     </main>
+    </>
   )
 }

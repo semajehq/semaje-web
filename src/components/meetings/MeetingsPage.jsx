@@ -9,6 +9,7 @@ import { useMeetingBot } from '../../hooks/useMeetingBot'
 import BotInviteForm, { BotNotConfigured, BotStatusNotes } from './BotInviteForm'
 import BotRunList from './BotRunList'
 import CalendarFeedsPanel from './CalendarFeedsPanel'
+import PageHead from '../ui/PageHead'
 
 function looksLikeMeeting(row) {
   return row.source === 'meeting' || row.task === 'meeting' || /meeting|standup|sync|call|review/i.test(row.title || '')
@@ -45,22 +46,16 @@ export default function MeetingsPage() {
   }, [rows])
 
   return (
-    <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 lg:py-8">
+    <>
+    <PageHead title="Meetings" lede="Transcripts of your calls in one place. Upload a recording, or invite the meeting bot if it is set up.">
+      <Link to="/" className="primary-button">
+        <CalendarPlus size={16} aria-hidden="true" /> Upload a meeting
+      </Link>
+    </PageHead>
+    <main className="page">
       <section className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] items-start">
         <div className="app-panel signal-card p-5 sm:p-6 reveal-in">
-          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
-            <div>
-              <h1 className="text-3xl font-semibold tracking-tight">Meetings</h1>
-              <p className="mt-2 text-sm muted max-w-2xl">
-                Transcripts of your calls in one place. Upload a recording, or invite the meeting bot if it is set up.
-              </p>
-            </div>
-            <Link to="/" className="primary-button">
-              <CalendarPlus size={16} aria-hidden="true" /> Upload a meeting
-            </Link>
-          </div>
-
-          {!error && !loading && <div className="mt-5 grid gap-3 sm:grid-cols-3">
+          {!error && !loading && <div className="mb-5 grid gap-3 sm:grid-cols-3">
             {[
               ['Meetings', stats.total, Users],
               ['Completed notes', stats.completed, CheckCircle2],
@@ -74,7 +69,7 @@ export default function MeetingsPage() {
             ))}
           </div>}
 
-          <div className="mt-5 flex flex-col md:flex-row gap-3">
+          <div className="flex flex-col md:flex-row gap-3">
             <div className="field-row flex-1">
               <Search size={16} style={{ color: 'var(--muted)' }} aria-hidden="true" />
               <input type="search" disabled={offline} aria-label="Search meetings" className="field-input" placeholder="Search meeting transcripts…" value={q} onChange={e => setQ(e.target.value)} />
@@ -130,5 +125,6 @@ export default function MeetingsPage() {
         ))}
       </section>
     </main>
+    </>
   )
 }

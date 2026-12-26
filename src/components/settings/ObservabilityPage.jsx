@@ -5,6 +5,7 @@ import {
   Gauge, HardDrive, RefreshCw, ServerCog, TimerReset, Waves,
 } from 'lucide-react'
 import { getObservability } from '../../utils/apiClient'
+import PageHead from '../ui/PageHead'
 
 const duration = seconds => {
   const value = Number(seconds || 0)
@@ -35,14 +36,14 @@ export default function ObservabilityPage() {
   const successRate = completed ? Math.round(Number(data.queue.succeeded || 0) / completed * 100) : 100
 
   return (
-    <main className="flex-1 telemetry-page">
-      <header className="telemetry-mast reveal-in">
-        <div><p className="eyebrow">Local operations telemetry</p><h1>Signal room</h1></div>
+    <>
+    <PageHead title="Activity and logs" lede="What this server is working on, how long it takes, and what it stores.">
         <div className="telemetry-actions">
           <a href="/metrics" target="_blank" rel="noreferrer"><Waves size={14} /> Prometheus <ArrowUpRight size={12} /></a>
-          <button onClick={load} title="Refresh telemetry"><RefreshCw size={15} /></button>
+          <button type="button" onClick={load} title="Refresh" aria-label="Refresh activity"><RefreshCw size={15} /></button>
         </div>
-      </header>
+    </PageHead>
+    <main className="flex-1 telemetry-page">
 
       {error && <div className="error-banner mt-4">{error}</div>}
 
@@ -106,5 +107,6 @@ export default function ObservabilityPage() {
 
       <nav className="telemetry-foot"><ServerCog size={14} /><span>Scrape <code>/metrics</code> locally</span><Link to="/settings/models">Tune speech models <ArrowUpRight size={12} /></Link><Link to="/settings/platform">Security controls <ArrowUpRight size={12} /></Link></nav>
     </main>
+    </>
   )
 }

@@ -3,6 +3,7 @@ import { Check, CircleAlert, Cloud, LoaderCircle, Play, Save, Search, Server, Te
 import { discoverLlmModels, getLlmProviders, getLlmSettings, saveLlmSettings, testLlmSettings } from '../../utils/apiClient'
 import { formatBytes, resultForRoute, routeKey, routeProblems, switchAdapter } from '../../utils/llmRoute'
 import { ErrorState, Loading } from '../ui/States'
+import PageHead from '../ui/PageHead'
 
 const PRESET_LABELS = {
   summary: 'Summary', decisions: 'Decisions', actionItems: 'Action items',
@@ -83,14 +84,9 @@ export default function IntelligenceSettingsPage() {
   const modelInList = modelOptions.some(m => m.name === config?.model)
 
   return (
-    <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 lg:py-8 flex flex-col gap-5 local-ai-page">
-      <section className="app-panel p-5 sm:p-6">
-        <p className="eyebrow">Local AI</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight" style={{ color: 'var(--text)' }}>Summaries and meeting notes</h1>
-        <p className="mt-2 text-sm" style={{ color: 'var(--muted)' }}>
-          Choose the model that writes summaries, decisions and action items from transcripts. It only ever sees transcript text, never audio.
-        </p>
-      </section>
+    <>
+    <PageHead title="Summaries and meeting notes" lede="Choose the model that writes summaries, decisions and action items from transcripts. It only ever sees transcript text, never audio." />
+    <main className="page flex flex-col gap-5 local-ai-page">
 
       {!config && !loadError && <Loading label="Loading AI settings…" />}
       {loadError && <ErrorState error={loadError} what="AI settings" onRetry={load} />}
@@ -231,5 +227,6 @@ export default function IntelligenceSettingsPage() {
         </>
       )}
     </main>
+    </>
   )
 }
