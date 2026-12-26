@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { KeyRound } from 'lucide-react'
 import { AppContext } from '../../context/AppContext'
 import { getSsoConfig, login, register, ssoStartUrl } from '../../utils/apiClient'
+import PageHead from '../ui/PageHead'
 
 export default function LoginPage() {
   const { setUser, authRequired } = useContext(AppContext)
@@ -37,11 +38,9 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex-1 w-full max-w-sm mx-auto px-4 py-16 flex flex-col gap-4 login-page">
-      <h1 className="text-2xl font-bold" style={{ color: 'var(--text)' }}>
-        {mode === 'login' ? 'Sign in to Semaje' : 'Create the first account'}
-      </h1>
-
+    <>
+    <PageHead width="24rem" title={mode === 'login' ? 'Sign in to Semaje' : 'Create the first account'} />
+    <main className="flex-1 w-full max-w-sm mx-auto px-4 py-8 flex flex-col gap-4 login-page">
       {sso?.enabled && (
         <>
           <a className="primary-button justify-center" href={ssoStartUrl(returnTo)}>
@@ -83,5 +82,6 @@ export default function LoginPage() {
         Joining a team? Use the invite link from your workspace admin. After the first account, new people join by invite.
       </p>
     </main>
+    </>
   )
 }

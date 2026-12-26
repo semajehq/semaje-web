@@ -108,6 +108,11 @@ export function createMockApi() {
       return send(res, 200, { results: state.transcripts.filter(t => t.title.includes(q)) })
     }
     if (p === '/api/transcripts') return send(res, 200, { transcripts: state.transcripts })
+    const detail = p.match(/^\/api\/(?:transcripts|share)\/([\w-]+)$/)
+    if (detail && req.method === 'GET') {
+      const transcript = state.transcripts.find(t => t.id === detail[1])
+      return transcript ? send(res, 200, { transcript }) : send(res, 404, { error: 'Transcript not found' })
+    }
     if (p === '/api/collections') return send(res, 200, { collections: [] })
     if (p === '/api/saved-searches') return send(res, 200, { savedSearches: [] })
     if (p === '/api/meeting-bot/status') return send(res, 200, { configured: false, reachable: false, googleSignedIn: false, busy: false })

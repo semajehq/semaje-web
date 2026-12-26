@@ -5,6 +5,7 @@ import {
   ArchiveRestore, Check, Clipboard, Clock3, Database, FileKey, Fingerprint,
   Plus, RefreshCcw, ShieldCheck, Trash2, UserPlus, Users,
 } from 'lucide-react'
+import PageHead from '../ui/PageHead'
 import {
   createInvite, createWorkspace, getSecurityAdmin, runRetention, saveRetentionPolicy,
   updateMemberRole,
@@ -72,17 +73,15 @@ export default function PlatformSettingsPage() {
   }
 
   return (
-    <main className="page admin-page">
-      <header className="settings-head">
-        <h1>Settings</h1>
-        <p className="lede">Who can use this workspace, how long recordings are kept, and the server's speech models and integrations.</p>
+    <>
+    <PageHead title="Settings" lede="Who can use this workspace, how long recordings are kept, and the server's speech models and integrations.">
         {data?.deployment && (
           <p className="field-hint"><ShieldCheck size={14} aria-hidden="true" className="inline mr-1" />
             {data.deployment.strictLocal ? 'Local-only mode is on: nothing is sent to outside services.' : 'Outside services are allowed where you configure them.'}
           </p>
         )}
-      </header>
-
+    </PageHead>
+    <main className="page admin-page">
 
       {!data && !loadError && <Loading label="Loading workspace settings…" />}
       {loadError && <ErrorState error={loadError} what="Workspace settings" onRetry={load} />}
@@ -146,5 +145,6 @@ export default function PlatformSettingsPage() {
       </fieldset>
       </>}
     </main>
+    </>
   )
 }

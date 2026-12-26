@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { KeyRound, Trash2, Copy, Check } from 'lucide-react'
 import { listApiKeys, createApiKey, revokeApiKey } from '../../utils/apiClient'
+import PageHead from '../ui/PageHead'
 
 const SCOPES = [
   ['transcribe', 'Upload audio and start transcriptions'],
@@ -67,18 +68,9 @@ export default function ApiKeysPage() {
 
   const nameInvalid = Boolean(nameError)
   return (
-    <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 lg:py-8 flex flex-col gap-5">
-      <section className="app-panel p-5 sm:p-6">
-        <p className="eyebrow">Developer access</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-          API keys
-        </h1>
-        <p className="mt-2 text-sm" style={{ color: 'var(--muted)' }}>
-          Use API keys for scripts, extension clients, or native helpers:
-          <code className="mx-1 px-1 rounded" style={{ background: 'var(--card)' }}>Authorization: Bearer smj_...</code>
-          A key can never do more than your own role allows.
-        </p>
-      </section>
+    <>
+    <PageHead title="API keys" lede={<>Use API keys for scripts, extension clients, or native helpers: <code>Authorization: Bearer smj_...</code> A key can never do more than your own role allows.</>} />
+    <main className="page flex flex-col gap-5">
 
       <form onSubmit={create} className="app-panel p-4 grid gap-3" noValidate aria-labelledby="new-key-heading">
         <h2 id="new-key-heading" className="text-base font-semibold" style={{ color: 'var(--text)' }}>New key</h2>
@@ -161,5 +153,6 @@ export default function ApiKeysPage() {
         ))}
       </section>
     </main>
+    </>
   )
 }

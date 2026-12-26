@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { AppContext } from '../../context/AppContext'
 import { exchangeSsoHandoff } from '../../utils/apiClient'
 import { Loading } from '../ui/States'
+import PageHead from '../ui/PageHead'
 
 // The API redirects here after the identity provider: /login/callback#handoff=…&return=… or #error=…
 // The fragment never reaches a server; it is cleared from the address bar before anything else runs.
@@ -27,15 +28,17 @@ export default function SsoCallbackPage() {
   }, [navigate, setUser])
 
   return (
-    <main className="flex-1 w-full max-w-sm mx-auto px-4 py-16 flex flex-col gap-4">
+    <>
+    <PageHead width="24rem" title={error ? "Sign-in didn't finish" : 'Signing you in'} />
+    <main className="flex-1 w-full max-w-sm mx-auto px-4 py-8 flex flex-col gap-4">
       {!error && <Loading label="Finishing sign-in…" />}
       {error && (
         <>
-          <h1 className="text-2xl font-bold" style={{ color: 'var(--text)' }}>Sign-in didn't finish</h1>
           <p role="alert" className="text-sm" style={{ color: 'var(--danger)' }}>{error}</p>
           <button type="button" className="primary-button justify-center" onClick={() => navigate('/login', { replace: true })}>Back to sign in</button>
         </>
       )}
     </main>
+    </>
   )
 }

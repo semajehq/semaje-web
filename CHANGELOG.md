@@ -7,6 +7,17 @@ tag `vX.Y.Z`. CI publishes `ghcr.io/semajehq/semaje-web:X.Y.Z` from the tag.
 
 ## [Unreleased]
 
+### Changed
+- Every screen opens with the teal page head used on the public site, with headings in DM Sans (OFL, bundled, no
+  outside font request). Page content lines up with it at one width. New tokens: `--field`, `--field-ink`, `--hot`,
+  `--display`; semaje-site's tests keep both in step.
+- "Signal room" is now titled "Activity and logs", like its Settings link. The browser tab says "Semaje" and shows the
+  brand mark.
+
+### Fixed
+- Opening a transcript no longer scrolls past its title; only a search hit (`?at=`) jumps to a moment.
+- The selected Library search type was dark text on teal.
+
 ## [2.1.0] - 2026-12-22
 
 ### Added

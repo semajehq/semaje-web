@@ -11,6 +11,7 @@ import { useTranscribe } from '../../hooks/useTranscribe'
 import { useRealtimeTranscribe } from '../../hooks/useRealtimeTranscribe'
 import { findLanguage, useLanguageCatalog } from '../../hooks/useLanguageCatalog'
 import { languageAvailability } from '../../utils/serviceStatus'
+import PageHead from '../ui/PageHead'
 
 const ENGINE_LABELS = { whisper: 'Whisper', omnilingual: 'Omnilingual', mms: 'MMS' }
 
@@ -85,12 +86,11 @@ export default function TranscribeScreen() {
   )
 
   return (
+    <>
+    <PageHead id="transcribe-title" title="Transcribe" lede="Add a recording or talk into your microphone, and Semaje writes down what was said." />
     <main className="page">
       <div className="transcribe-layout">
         <section className="card transcribe-card" aria-labelledby="transcribe-title">
-          <h1 id="transcribe-title">Transcribe</h1>
-          <p className="lede">Add a recording or talk into your microphone, and Semaje writes down what was said.</p>
-
           <div className="segmented" role="tablist" aria-label="How to transcribe">
             {tab('upload', 'Upload a recording')}
             {tab('live', 'Use the microphone')}
@@ -140,5 +140,6 @@ export default function TranscribeScreen() {
         <CaptureActivity activeJobId={jobId} />
       </div>
     </main>
+    </>
   )
 }

@@ -13,6 +13,7 @@ import {
 import { EmptyState, ErrorState, Loading } from '../ui/States'
 import { useContext } from 'react'
 import { AppContext } from '../../context/AppContext'
+import PageHead from '../ui/PageHead'
 
 const SOURCE_ICON = {
   upload: FileAudio, live: Radio, meeting: Users, dictation: Mic, folder: Folder,
@@ -129,17 +130,15 @@ export default function LibraryPage() {
   }
 
   return (
+    <>
+    <PageHead title="Library" lede="Every transcript you've saved. Search the words, or search by meaning." />
     <main className="page library-page">
       <section className="knowledge-main library-main">
-        <header className="knowledge-header">
-          <div>
-            <h1>Library</h1>
-            <p className="lede">Every transcript you've saved. Search the words, or search by meaning.</p>
-          </div>
+        <div className="knowledge-header">
           <div className="search-mode" role="group" aria-label="Search type">
             {[['keyword', 'Exact words'], ['semantic', 'By meaning']].map(([mode, label]) => <button type="button" key={mode} aria-pressed={filters.mode === mode} data-active={filters.mode === mode} disabled={offline} onClick={() => updateFilter('mode', mode)}>{label}</button>)}
           </div>
-        </header>
+        </div>
 
         <div className="knowledge-search">
           <Search size={19} aria-hidden="true" />
@@ -261,5 +260,6 @@ export default function LibraryPage() {
         )}
       </details>
     </main>
+    </>
   )
 }

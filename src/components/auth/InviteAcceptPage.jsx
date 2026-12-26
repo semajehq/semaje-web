@@ -1,8 +1,9 @@
 import { useContext, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { KeyRound, UserPlus } from 'lucide-react'
+import { KeyRound } from 'lucide-react'
 import { AppContext } from '../../context/AppContext'
 import { acceptInvite } from '../../utils/apiClient'
+import PageHead from '../ui/PageHead'
 
 export default function InviteAcceptPage() {
   const [params] = useSearchParams()
@@ -24,16 +25,16 @@ export default function InviteAcceptPage() {
   }
 
   return (
+    <>
+    <PageHead width="25rem" title="Join Semaje" lede="You've been invited to a workspace." />
     <main className="flex-1 invite-accept-page">
       <form onSubmit={submit}>
-        <div className="invite-emblem"><UserPlus size={20} /></div>
-        <p className="eyebrow">Workspace invitation</p>
-        <h1>Join semaje</h1>
         <label><span>Display name</span><input value={name} onChange={event => setName(event.target.value)} /></label>
         <label><span>Password</span><input type="password" minLength="8" required value={password} onChange={event => setPassword(event.target.value)} /></label>
         {error && <div className="error-banner">{error}</div>}
         <button className="primary-button"><KeyRound size={15} /> Accept invitation</button>
       </form>
     </main>
+    </>
   )
 }

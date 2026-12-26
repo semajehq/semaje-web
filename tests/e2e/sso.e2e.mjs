@@ -25,7 +25,7 @@ before(async () => {
   vite = await createServer({ root, configFile: resolve(root, 'vite.config.js'), logLevel: 'error', server: { port: 0, host: '127.0.0.1', strictPort: false } })
   await vite.listen()
   base = vite.resolvedUrls.local[0].replace(/\/$/, '')
-  browser = await chromium.launch()
+  browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || undefined })
 })
 after(async () => { await browser?.close(); await vite?.close(); await mock.stop() })
 

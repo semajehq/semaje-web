@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 import { getShared } from '../../utils/apiClient'
+import PageHead from '../ui/PageHead'
 
 export default function SharePage() {
   const { token } = useParams()
@@ -16,11 +17,9 @@ export default function SharePage() {
   if (!t) return <main className="flex-1 max-w-2xl mx-auto px-4 py-12"><p style={{ color: 'var(--muted)' }}>Loading…</p></main>
 
   return (
-    <main className="flex-1 w-full max-w-2xl mx-auto px-4 py-12 flex flex-col gap-4">
-      <h1 className="text-xl font-bold" style={{ color: 'var(--text)', fontFamily: 'Syne, sans-serif' }}>{t.title}</h1>
-      <div className="text-xs" style={{ color: 'var(--muted)' }}>
-        Shared transcript · {t.language || '-'} · {new Date(t.created_at).toLocaleString()}
-      </div>
+    <>
+    <PageHead width="42rem" title={t.title} lede={`Shared transcript · ${t.language || '-'} · ${new Date(t.created_at).toLocaleString()}`} />
+    <main className="flex-1 w-full max-w-2xl mx-auto px-4 py-8 flex flex-col gap-4">
       <article
         className="p-5 rounded-xl text-sm leading-relaxed whitespace-pre-wrap"
         style={{ background: 'var(--card)', border: '1px solid var(--border)', color: 'var(--text)' }}
@@ -28,5 +27,6 @@ export default function SharePage() {
         {t.text}
       </article>
     </main>
+    </>
   )
 }
