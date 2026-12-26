@@ -56,7 +56,7 @@ export function createMockApi() {
     sttRuntime: {
       active: { backend: 'faster-whisper', model: 'base' },
       activeByFamily: { whisper: { backend: 'faster-whisper', model: 'base' }, omnilingual: { model: 'omniASR_CTC_300M_v2' } },
-      hardware: { os: 'darwin', arch: 'arm64', cpuCount: 10, ramMb: 16384, device: 'cpu', computeType: 'int8', recommendedModel: 'small', recommendedOmnilingualModel: 'omniASR_CTC_1B_v2' },
+      hardware: { os: 'darwin', arch: 'arm64', cpuCount: 10, ramMb: 16384, device: 'cpu', computeType: 'int8', recommendedModel: 'small', recommendedOmnilingualModel: 'omniASR_CTC_1B_v2', recommendedDiarizationModel: 'wespeaker-campplus' },
       queue: { workerSlots: 1, maxQueuedJobs: 100 },
       // Captured read-only from a running instance on 2026-12-22 (trimmed).
       models: [
@@ -64,6 +64,9 @@ export function createMockApi() {
         { backend: 'faster-whisper', id: 'large-v3', family: 'whisper', label: 'Whisper large-v3', active: false, installed: false, cachedBytes: 0, available: true, accuracy: 'highest', speed: 'slow', languages: 99, diskMb: 3100, ramMb: 6000 },
         { backend: 'omnilingual', id: 'omniASR_CTC_300M_v2', family: 'omnilingual', label: 'Omnilingual CTC 300M', active: true, installed: true, cachedBytes: 0, available: true, accuracy: 'good', speed: 'fast', languages: 1600, diskMb: 1300, ramMb: 2000 },
         { backend: 'omnilingual', id: 'omniASR_LLM_1B_v2', family: 'omnilingual', label: 'Omnilingual LLM 1B', active: false, installed: true, cachedBytes: 4200000000, available: true, accuracy: 'high', speed: 'slow', languages: 1600, diskMb: 4000, ramMb: 8000 },
+        // Shape of semaje-stt 2.2.0 models.py DIARIZATION_MODELS as served by GET /models.
+        { backend: 'diarization', id: 'wespeaker-campplus', family: 'diarization', label: 'WeSpeaker CAM++', active: false, installed: false, cachedBytes: 0, available: true, speed: 'fastest', summary: 'Good default: fast, and the best in our tests.', diskMb: 35, ramMb: 500, license: { spdx: 'CC-BY-4.0', url: 'https://example.test' } },
+        { backend: 'diarization', id: 'nemo-titanet-large', family: 'diarization', label: 'NVIDIA TitaNet Large', active: false, installed: false, cachedBytes: 0, available: true, speed: 'balanced', summary: 'NVIDIA NeMo voice model.', diskMb: 107, ramMb: 900, license: { spdx: 'CC-BY-4.0', url: 'https://example.test' } },
       ],
     },
     llmConfig: { adapter: 'ollama', endpoint: 'http://127.0.0.1:11434', model: 'qwen2.5:3b', preset: { summary: true, decisions: true, actionItems: true, risks: true, followUps: true, chapters: true } },
@@ -97,7 +100,8 @@ export function createMockApi() {
     }
     if (p === '/api/ingest') {
       if (state.ingest === 'drop') { req.socket.destroy(); return }
-      req.resume()
+      state.lastIngest = ''
+      req.on('data', c => { state.lastIngest += c.toString('latin1') })
       req.on('end', () => {
         const job = { id: 'job-1', status: 'running', progress: 40, input: { title: 'sample', source: 'upload' }, created_at: new Date().toISOString() }
         state.jobs = [job]
@@ -123,6 +127,23 @@ export function createMockApi() {
     if (p === '/api/admin/observability' && state.observability) return send(res, 200, state.observability)
     if (p === '/api/admin/security' && state.workspace) return send(res, 200, state.workspace)
     if (p === '/api/admin/stt') return send(res, 200, state.sttRuntime)
+    if (p === '/api/admin/stt/models/download' || p === '/api/admin/stt/models/activate') {
+      let raw = ''
+      req.on('data', c => { raw += c })
+      req.on('end', () => {
+        const { backend, model } = JSON.parse(raw)
+        const same = state.sttRuntime.models.filter(m => m.backend === backend)
+        const row = same.find(m => m.id === model)
+        if (p.endsWith('download')) Object.assign(row, { installed: true, cachedBytes: row.diskMb * 1e6 })
+        // Like semaje-stt: the first speaker model downloaded is the one in use.
+        if (p.endsWith('activate') || !same.some(m => m.active)) {
+          same.forEach(m => { m.active = m === row })
+          if (backend === 'diarization') state.health = { ...state.health, stt: { ...state.health.stt, diarization: { model } } }
+        }
+        send(res, 200, { ok: true, backend, model })
+      })
+      return
+    }
     if (p === '/api/auth/oidc/config') return send(res, 200, state.sso)
     if (p === '/api/auth/oidc/start') { res.writeHead(302, { Location: state.ssoRedirect }); return res.end() }
     if (p === '/api/auth/oidc/exchange') {

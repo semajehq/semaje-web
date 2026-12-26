@@ -528,3 +528,49 @@ test('Speech models: selected but the engine is not ready says so (phone width)'
     assert.deepEqual(problems, [])
   } finally { mock.state.health = HEALTH.whisperOnly; await close() }
 })
+
+test('Speaker labels: without a model the app says so, a download turns them on, and the number of people is sent', async () => {
+  const before = structuredClone(mock.state.sttRuntime)
+  mock.state.health = { ...HEALTH.bothEngines, stt: { ...HEALTH.bothEngines.stt, diarization: null } }
+  const { page, problems, close } = await open('/')
+  try {
+    await page.getByText('More options').click()
+    await page.getByText("can't tell speakers apart yet").waitFor()
+    assert.equal(await page.getByLabel('How many people speak?').count(), 0)
+    await shot(page, 'speaker-labels-off')
+    await page.getByRole('link', { name: 'Download a speaker model' }).click()
+
+    const row = page.locator('article[data-state]').filter({ hasText: 'WeSpeaker CAM++' })
+    await row.getByText('recommended').waitFor()
+    await row.getByText('6 of 6 test conversations').waitFor()
+    await page.locator('article[data-state]').filter({ hasText: 'TitaNet' }).getByText('Not measured here').waitFor()
+    await row.getByRole('button', { name: 'Download WeSpeaker CAM++' }).click()
+    await row.getByText('In use', { exact: true }).waitFor()
+    const other = page.locator('article[data-state]').filter({ hasText: 'TitaNet' })
+    await other.getByRole('button', { name: 'Download NVIDIA TitaNet Large' }).click()
+    await other.getByRole('button', { name: 'Use' }).waitFor()
+    await assertNamedControls(page)
+    await shot(page, 'speaker-models')
+
+    await page.getByRole('link', { name: 'Transcribe', exact: true }).first().click()
+    await page.getByText('More options').click()
+    await page.getByLabel('How many people speak?').selectOption('3', { timeout: 3000 }) // at once, not at the next 30 s check
+    await shot(page, 'speaker-labels-on')
+    await page.locator('input[type=file]').setInputFiles({ name: 'talk.wav', mimeType: 'audio/wav', buffer: Buffer.from('RIFF') })
+    await page.waitForFunction(() => /transcrib|waiting/i.test(document.body.innerText))
+    for (let i = 0; i < 40 && !/speakerCount/.test(mock.state.lastIngest || ''); i++) await page.waitForTimeout(100)
+    assert.match(mock.state.lastIngest, /"speakerCount":3/)
+    assert.deepEqual(problems, [])
+  } finally { mock.state.sttRuntime = before; mock.state.health = HEALTH.whisperOnly; mock.state.jobs = []; await close() }
+})
+
+test('Speaker labels: an older server that does not report them shows neither a warning nor the control', async () => {
+  mock.state.health = HEALTH.bothEngines
+  const { page, close } = await open('/', { width: 390, height: 844 })
+  try {
+    await page.getByText('More options').click()
+    await page.getByText('Speaker labels').waitFor()
+    assert.equal(await page.getByText("can't tell speakers apart").count(), 0)
+    assert.equal(await page.getByLabel('How many people speak?').count(), 0)
+  } finally { mock.state.health = HEALTH.whisperOnly; await close() }
+})
