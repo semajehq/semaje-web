@@ -562,6 +562,10 @@
   .model-row:hover { background: color-mix(in srgb, var(--card) 58%, transparent); }
   .model-row[data-active="true"] { box-shadow: inset 3px 0 0 var(--accent); }
 
+  .model-group { padding: 1.1rem 1rem 0.8rem; border-bottom: 1px solid var(--border); background: var(--card); }
+  .model-group h2 { font-size: 1rem; font-weight: 650; }
+  .model-group p { margin-top: 0.15rem; color: var(--muted); font-size: 0.8125rem; }
+
   .model-rank {
     display: grid;
     place-items: center;

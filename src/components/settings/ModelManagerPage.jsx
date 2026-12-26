@@ -1,7 +1,7 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { AppContext } from '../../context/AppContext'
-import { accuracyEvidence, modelStatus } from '../../utils/modelState'
+import { accuracyEvidence, downloadPercent, modelGroups, modelStatus } from '../../utils/modelState'
 import {
   Check, Cpu, Download, Gauge, HardDrive, LoaderCircle, MemoryStick,
   RefreshCw, ServerCog, Trash2, Zap,
@@ -21,9 +21,13 @@ const BACKENDS = [
 const rankLabel = id => {
   if (id === 'large-v3') return 'LV3'
   if (id === 'large-v3-turbo') return 'LVT'
+  if (/^(tiny|base|small|medium|large-v2)/.test(id)) return id.startsWith('large') ? 'LV2' : id.slice(0, 2).toUpperCase()
   const omni = id.match(/omniASR_(CTC|LLM)_(\d+[MB])/)
   if (omni) return `${omni[1][0]}${omni[2]}`
-  const known = { 'wespeaker-campplus': 'C++', 'wespeaker-resnet34': 'R34', 'wespeaker-resnet293': '293', 'nemo-titanet-large': 'TN', '3dspeaker-campplus-zh-en': '3D' }
+  const known = { 'wespeaker-campplus': 'C++', 'wespeaker-resnet34': 'R34', 'wespeaker-resnet293': '293', 'nemo-titanet-large': 'TN', '3dspeaker-campplus-zh-en': '3D',
+    'wespeaker-resnet152': '152', 'wespeaker-resnet221': '221', '3dspeaker-eres2net-en': 'E2', '3dspeaker-eres2netv2-zh': 'E2v2',
+    'large-v3-turbo-q5_0': 'LVT', 'large-v3-q5_0': 'LV3', 'distil-large-v3.5': 'DL', 'distil-medium.en': 'DM', 'distil-small.en': 'DS',
+    'kb-whisper-small': 'SV', 'kb-whisper-large': 'SV', 'ivrit-large-v3-turbo': 'HE', 'kotoba-whisper-v2': 'JA', 'kinyarwanda-large-v3-turbo': 'RW' }
   return known[id] || id.slice(0, 2).toUpperCase()
 }
 
@@ -51,6 +55,19 @@ export default function ModelManagerPage() {
     () => runtime?.models?.filter(model => model.backend === backend) || [],
     [runtime, backend],
   )
+
+  const downloading = !!runtime?.models?.some(m => m.download?.state === 'downloading')
+  useEffect(() => {
+    if (!downloading) return undefined
+    const timer = setInterval(async () => {
+      try {
+        const next = await getSttRuntime()
+        setRuntime(next)
+        if (!next.models.some(m => m.download?.state === 'downloading')) server?.recheck?.()
+      } catch { /* keep the last state; the next tick tries again */ }
+    }, 1500)
+    return () => clearInterval(timer)
+  }, [downloading, server?.recheck])
 
   const act = async (key, operation) => {
     setBusy(key)
@@ -107,9 +124,19 @@ export default function ModelManagerPage() {
       ) : (
         <section className="model-ledger mt-4">
           {!models.length && <p className="p-6 text-sm muted">This server's speech service has no models of this kind. Updating it may add them.</p>}
-          {models.map(model => {
+          {modelGroups(models).map(group => (
+          <Fragment key={group.id}>
+          {group.title && (
+            <div className="model-group">
+              <h2>{group.title}</h2>
+              {group.id && <p>Used only for {group.models[0].languageName}. Other languages keep their model.{group.id === 'kin' && ' Choose Kinyarwanda when you transcribe; it cannot be detected.'}</p>}
+            </div>
+          )}
+          {group.models.map(model => {
             const key = `${model.backend}:${model.id}`
-            const pending = busy === key
+            const running = model.download?.state === 'downloading'
+            const percent = downloadPercent(model.download)
+            const pending = busy === key || running
             const recommended = model.family === 'diarization'
               ? runtime.hardware.recommendedDiarizationModel === model.id
               : model.family === 'omnilingual'
@@ -122,13 +149,13 @@ export default function ModelManagerPage() {
                 <div className="model-rank">{rankLabel(model.id)}</div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="font-semibold">{model.label}</h2>
+                    {group.title ? <h3 className="font-semibold">{model.label}</h3> : <h2 className="font-semibold">{model.label}</h2>}
                     <span className={`status-chip ${status.tone === 'success' ? 'success' : ''} ${status.tone === 'warning' ? 'warning' : ''}`}>
                       {status.tone === 'success' && <Check size={11} aria-hidden="true" />} {status.label}
                     </span>
                     {recommended && <span className="status-chip">recommended</span>}
                     {model.license && <span className="status-chip" title={model.license.url}>{model.license.spdx}</span>}
-                    {model.languages && <span className="status-chip">{model.languages.toLocaleString()} languages listed</span>}
+                    {model.languages > 1 && <span className="status-chip">{model.languages.toLocaleString()} languages listed</span>}
                   </div>
                   <div className="model-specs mt-2">
                     <span><HardDrive size={13} /> {model.diskMb >= 1000 ? `${model.diskMb / 1000} GB` : `${model.diskMb} MB`}</span>
@@ -137,6 +164,7 @@ export default function ModelManagerPage() {
                     {model.summary && <span>{model.summary}</span>}
                     {status.detail && <span><ServerCog size={13} aria-hidden="true" /> {status.detail}</span>}
                   </div>
+                  {model.download?.state === 'failed' && !running && <p className="mt-2 text-sm" style={{ color: 'var(--danger)' }} role="alert">Download failed: {model.download.error}</p>}
                 </div>
                 <div className="model-accuracy" title={evidence.detail}>
                   <span className="text-xs muted">{evidence.measured ? (model.family === 'diarization' ? 'Tested here' : 'Measured here') : 'Accuracy'}</span>
@@ -144,7 +172,7 @@ export default function ModelManagerPage() {
                   <span className="text-xs muted">{evidence.detail}</span>
                 </div>
                 <div className="model-actions">
-                  {pending ? <span className="flex items-center gap-2 text-xs muted" role="status"><LoaderCircle className="animate-spin" size={17} aria-hidden="true" /> {model.installed ? 'Working…' : 'Downloading…'}</span> : (
+                  {pending ? <span className="flex items-center gap-2 text-xs muted" role="status"><LoaderCircle className="animate-spin" size={17} aria-hidden="true" /> {model.installed && !running ? 'Working…' : percent === null ? 'Downloading…' : `Downloading ${percent}%`}</span> : (
                     <>
                       {!model.installed && model.available !== false && (
                         <button type="button" className="secondary-button compact" aria-label={`Download ${model.label}`} disabled={!!busy} onClick={() => act(key, () => downloadSttModel(model.backend, model.id))}>
@@ -156,7 +184,10 @@ export default function ModelManagerPage() {
                           <Zap size={14} aria-hidden="true" /> Use
                         </button>
                       )}
-                      {model.installed && (!model.active || model.family === 'diarization') && confirmDelete !== key && (
+                      {model.installed && model.active && model.language && (
+                        <button type="button" className="secondary-button compact" aria-label={`Stop using ${model.label}`} onClick={() => act(key, () => activateSttModel(model.backend, model.id, false))}>Stop using</button>
+                      )}
+                      {model.installed && (!model.active || model.language || model.family === 'diarization') && confirmDelete !== key && (
                         <button type="button" className="icon-button danger p-2" title={`Delete ${model.label}`} aria-label={`Delete ${model.label}`} onClick={() => setConfirmDelete(key)}>
                           <Trash2 size={16} aria-hidden="true" />
                         </button>
@@ -174,6 +205,8 @@ export default function ModelManagerPage() {
               </article>
             )
           })}
+          </Fragment>
+          ))}
         </section>
       )}
     </main>

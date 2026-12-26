@@ -529,6 +529,37 @@ test('Speech models: selected but the engine is not ready says so (phone width)'
   } finally { mock.state.health = HEALTH.whisperOnly; await close() }
 })
 
+test('Speech models: a single-language model downloads in the background and works next to the general one', async () => {
+  const before = structuredClone(mock.state.sttRuntime)
+  mock.state.health = HEALTH.bothEngines
+  mock.state.sttBackground = true
+  const stored = () => mock.state.sttRuntime.models.find(m => m.id === 'base.en')
+  const { page, problems, close } = await open('/settings/models')
+  try {
+    await page.getByRole('heading', { name: 'English only' }).waitFor()
+    await page.getByRole('heading', { name: 'Any language' }).waitFor()
+    const row = page.locator('article[data-state]').filter({ hasText: 'Base English' })
+    const general = page.locator('article[data-state]').filter({ hasText: 'Whisper base' })
+    await row.getByRole('button', { name: 'Download Base English' }).click()
+    await row.getByText('Downloading 40%').waitFor()
+    await page.reload()
+    await row.getByText('Downloading 40%').waitFor() // still known after leaving the page
+    await shot(page, 'models-downloading')
+    stored().download = { state: 'failed', error: 'Downloads are switched off on this server', doneBytes: 0, totalBytes: 1 }
+    await row.getByText('Download failed: Downloads are switched off').waitFor({ timeout: 4000 })
+    await row.getByRole('button', { name: 'Download Base English' }).click()
+    Object.assign(stored(), { download: null, installed: true, cachedBytes: 148e6 })
+    await row.getByRole('button', { name: 'Use' }).click({ timeout: 4000 })
+    await row.getByText('In use for English').waitFor()
+    await general.getByText('In use, ready').waitFor()
+    await assertNamedControls(page)
+    await shot(page, 'models-english')
+    await row.getByRole('button', { name: 'Stop using Base English' }).click()
+    await row.getByText('Downloaded', { exact: true }).waitFor()
+    assert.deepEqual(problems, [])
+  } finally { mock.state.sttRuntime = before; mock.state.sttBackground = false; mock.state.health = HEALTH.whisperOnly; await close() }
+})
+
 test('Speaker labels: without a model the app says so, a download turns them on, and the number of people is sent', async () => {
   const before = structuredClone(mock.state.sttRuntime)
   mock.state.health = { ...HEALTH.bothEngines, stt: { ...HEALTH.bothEngines.stt, diarization: null } }

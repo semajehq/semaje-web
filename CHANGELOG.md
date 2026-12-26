@@ -7,6 +7,16 @@ tag `vX.Y.Z`. CI publishes `ghcr.io/semajehq/semaje-web:X.Y.Z` from the tag.
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-27
+
+Needs semaje-stt 2.3.0 for the new models and progress; older servers keep working without them.
+
+### Added
+- Speech models are grouped by language. A single-language model shows "In use for English" (or its language) next to
+  the general model, and has a "Stop using" button.
+- Downloads run in the background: percent done, still there after a reload, and the reason if one fails. Downloads
+  over five minutes used to end in an error.
+
 ## [2.3.0] - 2026-12-27
 
 Needs semaje-stt 2.2.0 for speaker models; older servers keep working without them.

@@ -64,6 +64,7 @@ export function createMockApi() {
         { backend: 'faster-whisper', id: 'large-v3', family: 'whisper', label: 'Whisper large-v3', active: false, installed: false, cachedBytes: 0, available: true, accuracy: 'highest', speed: 'slow', languages: 99, diskMb: 3100, ramMb: 6000 },
         { backend: 'omnilingual', id: 'omniASR_CTC_300M_v2', family: 'omnilingual', label: 'Omnilingual CTC 300M', active: true, installed: true, cachedBytes: 0, available: true, accuracy: 'good', speed: 'fast', languages: 1600, diskMb: 1300, ramMb: 2000 },
         { backend: 'omnilingual', id: 'omniASR_LLM_1B_v2', family: 'omnilingual', label: 'Omnilingual LLM 1B', active: false, installed: true, cachedBytes: 4200000000, available: true, accuracy: 'high', speed: 'slow', languages: 1600, diskMb: 4000, ramMb: 8000 },
+        { backend: 'faster-whisper', id: 'base.en', family: 'whisper', label: 'Base English', active: false, installed: false, cachedBytes: 0, available: true, speed: 'very fast', summary: 'English version of Base.', language: 'eng', languageName: 'English', languages: 1, diskMb: 148, ramMb: 1500, license: { spdx: 'MIT', url: 'https://example.test' }, download: null },
         // Shape of semaje-stt 2.2.0 models.py DIARIZATION_MODELS as served by GET /models.
         { backend: 'diarization', id: 'wespeaker-campplus', family: 'diarization', label: 'WeSpeaker CAM++', active: false, installed: false, cachedBytes: 0, available: true, speed: 'fastest', summary: 'Good default: fast, and the best in our tests.', diskMb: 35, ramMb: 500, license: { spdx: 'CC-BY-4.0', url: 'https://example.test' } },
         { backend: 'diarization', id: 'nemo-titanet-large', family: 'diarization', label: 'NVIDIA TitaNet Large', active: false, installed: false, cachedBytes: 0, available: true, speed: 'balanced', summary: 'NVIDIA NeMo voice model.', diskMb: 107, ramMb: 900, license: { spdx: 'CC-BY-4.0', url: 'https://example.test' } },
@@ -131,9 +132,18 @@ export function createMockApi() {
       let raw = ''
       req.on('data', c => { raw += c })
       req.on('end', () => {
-        const { backend, model } = JSON.parse(raw)
+        const { backend, model, use = true, wait = true } = JSON.parse(raw)
         const same = state.sttRuntime.models.filter(m => m.backend === backend)
         const row = same.find(m => m.id === model)
+        // Like semaje-stt 2.3.0: background downloads report on the row; the test moves them along.
+        if (p.endsWith('download') && !wait && state.sttBackground) {
+          row.download = { state: 'downloading', error: null, doneBytes: row.diskMb * 4e5, totalBytes: row.diskMb * 1e6 }
+          return send(res, 202, { ok: true, started: true, backend, model })
+        }
+        if (row.language && p.endsWith('activate')) {
+          row.active = use
+          return send(res, 200, { ok: true })
+        }
         if (p.endsWith('download')) Object.assign(row, { installed: true, cachedBytes: row.diskMb * 1e6 })
         // Like semaje-stt: the first speaker model downloaded is the one in use.
         if (p.endsWith('activate') || !same.some(m => m.active)) {
