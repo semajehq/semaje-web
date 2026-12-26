@@ -53,15 +53,6 @@
 body { font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.5; }
 :focus-visible { outline: none; box-shadow: var(--focus); border-radius: 8px; }
 
-/* Older labels were monospace upper case; make them read like words. */
-.eyebrow, .field-label, .knowledge-brand, .nav-section-title, .result-source, .result-summary, .search-mode button,
-.filter-strip, .bulk-strip, .ask-heading small, .job-state {
-  font-family: var(--font) !important;
-  text-transform: none !important;
-  letter-spacing: normal !important;
-}
-.font-mono { font-family: var(--font); }
-
 /* ── Shell ─────────────────────────────────────────────── */
 .app-shell { min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); }
 .app-main { flex: 1; display: flex; flex-direction: column; outline: none; }

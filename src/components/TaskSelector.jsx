@@ -84,7 +84,7 @@ export default function TaskSelector({ task, onTaskChange }) {
               return (
                 <div key={catKey}>
                   <div
-                    className="px-4 py-1.5 text-[10px] font-bold uppercase tracking-widest sticky top-0"
+                    className="px-4 py-1.5 text-xs font-bold sticky top-0"
                     style={{ color: 'var(--muted)', background: 'var(--surface)', borderBottom: '1px solid var(--border)' }}
                   >
                     {catLabel}
@@ -107,7 +107,7 @@ export default function TaskSelector({ task, onTaskChange }) {
                         <Icon size={14} style={{ color: isActive ? 'var(--accent)' : 'var(--muted)', flexShrink: 0 }} />
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-medium truncate">{label}</div>
-                          <div className="text-[11px] truncate" style={{ color: 'var(--muted)' }}>{description}</div>
+                          <div className="text-xs truncate" style={{ color: 'var(--muted)' }}>{description}</div>
                         </div>
                         {isActive && <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: 'var(--accent)' }} />}
                       </button>

@@ -7,7 +7,7 @@ export default function TabSwitcher({ activeTab, onChange }) {
       <button
         key={tab}
         onClick={() => onChange(tab)}
-        className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-mono transition-all flex-1 justify-center whitespace-nowrap"
+        className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs transition-all flex-1 justify-center whitespace-nowrap"
         style={{
           background: active ? 'rgba(var(--accent-rgb),0.12)' : 'transparent',
           color: active ? 'var(--accent)' : 'var(--muted)',

@@ -48,6 +48,8 @@ export function createMockApi() {
     jobPoll: 'normal', // 'normal' | 'down' (502 with no body, like a proxy whose upstream died)
     requests: [],
     apiKeys: [],
+    observability: null, // set to fill Activity and logs; null answers 404
+    workspace: null, // set to fill Settings (GET /api/admin/security); null answers 404
     sso: { enabled: true, displayName: 'Example SSO', passwordLogin: true },
     ssoRedirect: '/login/callback#handoff=h-1&return=%2Flibrary',
     ssoHandoffs: new Set(['h-1']),
@@ -118,6 +120,8 @@ export function createMockApi() {
     if (p === '/api/meeting-bot/status') return send(res, 200, { configured: false, reachable: false, googleSignedIn: false, busy: false })
     if (p === '/api/meeting-bot/runs') return send(res, 200, { runs: [], botConfigured: false })
     if (p === '/api/calendar-feeds') return send(res, 200, { feeds: [] })
+    if (p === '/api/admin/observability' && state.observability) return send(res, 200, state.observability)
+    if (p === '/api/admin/security' && state.workspace) return send(res, 200, state.workspace)
     if (p === '/api/admin/stt') return send(res, 200, state.sttRuntime)
     if (p === '/api/auth/oidc/config') return send(res, 200, state.sso)
     if (p === '/api/auth/oidc/start') { res.writeHead(302, { Location: state.ssoRedirect }); return res.end() }
