@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { AppContext } from '../../context/AppContext'
 import { accuracyEvidence, modelStatus } from '../../utils/modelState'
 import {
@@ -14,6 +15,7 @@ const BACKENDS = [
   { id: 'faster-whisper', label: 'Whisper', hint: '99 languages listed by its authors · word timing · translation' },
   { id: 'whisper.cpp', label: 'whisper.cpp', hint: 'Whisper on Metal/CPU via native binary' },
   { id: 'omnilingual', label: 'Omnilingual ASR', hint: 'About 1,600 languages listed by its authors · accuracy measured here for a few' },
+  { id: 'diarization', label: 'Speaker labels', hint: 'Tells people apart by voice, so transcripts show who said what. Optional: download one to turn it on. Tested here on English voices only.' },
 ]
 
 const rankLabel = id => {
@@ -21,13 +23,16 @@ const rankLabel = id => {
   if (id === 'large-v3-turbo') return 'LVT'
   const omni = id.match(/omniASR_(CTC|LLM)_(\d+[MB])/)
   if (omni) return `${omni[1][0]}${omni[2]}`
-  return id.slice(0, 2).toUpperCase()
+  const known = { 'wespeaker-campplus': 'C++', 'wespeaker-resnet34': 'R34', 'wespeaker-resnet293': '293', 'nemo-titanet-large': 'TN', '3dspeaker-campplus-zh-en': '3D' }
+  return known[id] || id.slice(0, 2).toUpperCase()
 }
 
 
 export default function ModelManagerPage() {
   const [runtime, setRuntime] = useState(null)
-  const [backend, setBackend] = useState('faster-whisper')
+  const [params, setParams] = useSearchParams()
+  const backend = BACKENDS.some(b => b.id === params.get('engine')) ? params.get('engine') : 'faster-whisper'
+  const setBackend = id => setParams(id === 'faster-whisper' ? {} : { engine: id }, { replace: true })
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState('')
@@ -50,7 +55,7 @@ export default function ModelManagerPage() {
   const act = async (key, operation) => {
     setBusy(key)
     setError('')
-    try { await operation(); await load() }
+    try { await operation(); await load(); server?.recheck?.() }
     catch (err) { setError(err.message) }
     finally { setBusy('') }
   }
@@ -89,6 +94,7 @@ export default function ModelManagerPage() {
           <div className="text-xs muted">
             whisper: {runtime.activeByFamily?.whisper?.backend || runtime.active.backend} / {runtime.activeByFamily?.whisper?.model || runtime.active.model}
             {runtime.activeByFamily?.omnilingual && <> · omnilingual: {runtime.activeByFamily.omnilingual.model}</>}
+            {runtime.models.some(m => m.family === 'diarization') && <> · speaker labels: {runtime.models.find(m => m.family === 'diarization' && m.active)?.id || 'off'}</>}
           </div>
         )}
       </div>
@@ -100,10 +106,13 @@ export default function ModelManagerPage() {
         <div className="app-panel mt-4 p-10 flex justify-center"><LoaderCircle className="animate-spin" /></div>
       ) : (
         <section className="model-ledger mt-4">
+          {!models.length && <p className="p-6 text-sm muted">This server's speech service has no models of this kind. Updating it may add them.</p>}
           {models.map(model => {
             const key = `${model.backend}:${model.id}`
             const pending = busy === key
-            const recommended = model.family === 'omnilingual'
+            const recommended = model.family === 'diarization'
+              ? runtime.hardware.recommendedDiarizationModel === model.id
+              : model.family === 'omnilingual'
               ? runtime.hardware.recommendedOmnilingualModel === model.id
               : runtime.hardware.recommendedModel === model.id
             const status = modelStatus(model, engines)
@@ -125,20 +134,21 @@ export default function ModelManagerPage() {
                     <span><HardDrive size={13} /> {model.diskMb >= 1000 ? `${model.diskMb / 1000} GB` : `${model.diskMb} MB`}</span>
                     <span><MemoryStick size={13} /> {(model.ramMb / 1000).toFixed(model.ramMb % 1000 ? 1 : 0)} GB RAM</span>
                     <span><Gauge size={13} /> {model.speed}</span>
+                    {model.summary && <span>{model.summary}</span>}
                     {status.detail && <span><ServerCog size={13} aria-hidden="true" /> {status.detail}</span>}
                   </div>
                 </div>
                 <div className="model-accuracy" title={evidence.detail}>
-                  <span className="text-xs muted">{evidence.measured ? 'Measured here' : 'Accuracy'}</span>
+                  <span className="text-xs muted">{evidence.measured ? (model.family === 'diarization' ? 'Tested here' : 'Measured here') : 'Accuracy'}</span>
                   <strong>{evidence.summary}</strong>
                   <span className="text-xs muted">{evidence.detail}</span>
                 </div>
                 <div className="model-actions">
-                  {pending ? <LoaderCircle className="animate-spin" size={17} /> : (
+                  {pending ? <span className="flex items-center gap-2 text-xs muted" role="status"><LoaderCircle className="animate-spin" size={17} aria-hidden="true" /> {model.installed ? 'Working…' : 'Downloading…'}</span> : (
                     <>
                       {!model.installed && model.available !== false && (
-                        <button type="button" className="icon-button p-2" title={`Download ${model.label}`} aria-label={`Download ${model.label}`} onClick={() => act(key, () => downloadSttModel(model.backend, model.id))}>
-                          <Download size={16} aria-hidden="true" />
+                        <button type="button" className="secondary-button compact" aria-label={`Download ${model.label}`} disabled={!!busy} onClick={() => act(key, () => downloadSttModel(model.backend, model.id))}>
+                          <Download size={14} aria-hidden="true" /> Download
                         </button>
                       )}
                       {model.installed && !model.active && (
@@ -146,7 +156,7 @@ export default function ModelManagerPage() {
                           <Zap size={14} aria-hidden="true" /> Use
                         </button>
                       )}
-                      {model.installed && !model.active && confirmDelete !== key && (
+                      {model.installed && (!model.active || model.family === 'diarization') && confirmDelete !== key && (
                         <button type="button" className="icon-button danger p-2" title={`Delete ${model.label}`} aria-label={`Delete ${model.label}`} onClick={() => setConfirmDelete(key)}>
                           <Trash2 size={16} aria-hidden="true" />
                         </button>

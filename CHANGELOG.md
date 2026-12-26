@@ -7,6 +7,18 @@ tag `vX.Y.Z`. CI publishes `ghcr.io/semajehq/semaje-web:X.Y.Z` from the tag.
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-27
+
+Needs semaje-stt 2.2.0 for speaker models; older servers keep working without them.
+
+### Added
+- Settings > Speech models > Speaker labels: choose, download, switch and delete the model that tells people apart.
+- Transcribe asks how many people speak when speaker labels are on, and says so when the server has no speaker model.
+
+### Changed
+- Model downloads are a labelled button that shows progress, and one runs at a time.
+- A transcript without speakers says whether a speaker model was missing.
+
 ## [2.2.0] - 2026-12-26
 
 ### Changed

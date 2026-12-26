@@ -58,7 +58,7 @@ after(async () => { await browser?.close(); await vite?.close(); await mock.stop
 // [name, path, text that proves the data arrived, tab to open first]
 const SCREENS = [
   ['home', '/'], ['library', '/library', 'Field notes'], ['meetings', '/meetings'], ['transcript', '/t/t-1', 'Field notes'], ['share', '/share/t-1', 'word by word'],
-  ['onboarding', '/onboarding'], ['join', '/join'], ['models', '/settings/models', 'Whisper base'], ['ai', '/settings/intelligence', 'Ollama'], ['keys', '/settings/api-keys', 'Laptop helper'],
+  ['onboarding', '/onboarding'], ['join', '/join'], ['models', '/settings/models', 'Whisper base'], ['speakers', '/settings/models?engine=diarization', 'WeSpeaker CAM++'], ['ai', '/settings/intelligence', 'Ollama'], ['keys', '/settings/api-keys', 'Laptop helper'],
   ['integrations', '/settings/integrations'], ['activity', '/settings/observability', 'Interview 7'], ['people', '/settings/platform', 'Field office'],
   ['retention', '/settings/platform', 'Keep recordings for', 1], ['audit', '/settings/platform', 'transcript.exported', 2], ['recovery', '/settings/platform', 'Encryption posture', 3],
 ]

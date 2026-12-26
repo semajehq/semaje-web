@@ -13,6 +13,15 @@ export const MEASURED = {
     summary: 'Swahili CER 4.9%, Dholuo 6.9–10.7%, Amharic 11.6%, Kikuyu 21.4%, Yoruba 26.1%',
     detail: 'FLEURS spot checks (5 clips per language) and WAXAL Kikuyu/Dholuo (40 clips), read speech. Other languages are not measured.',
   },
+  // semaje-stt README, "Who said what": 6 stitched conversations of 2 to 4 synthetic voices, plus one real recording.
+  'diarization:wespeaker-campplus': {
+    summary: 'Counted the speakers right in 6 of 6 test conversations',
+    detail: '6–13% of speech missed or given to the wrong person. Synthetic English voices, nobody talking over anyone; real meetings are harder.',
+  },
+  'diarization:wespeaker-resnet34': {
+    summary: 'Counted the speakers right in 6 of 6 test conversations',
+    detail: '4–13% of speech missed or given to the wrong person. Found 3 people in a real recording of 2.',
+  },
 }
 
 const size = bytes => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`)
@@ -23,6 +32,10 @@ export function modelStatus(model, engines = {}) {
   const onDisk = model.installed ? (model.cachedBytes ? `${size(model.cachedBytes)} on disk` : 'on disk (size not reported)') : ''
   if (model.available === false) {
     return { key: 'unavailable', label: 'Engine not installed', tone: 'muted', detail: 'This server does not have the engine software for this model.' }
+  }
+  // Speaker models load for each recording, so there is no engine readiness to report.
+  if (model.family === 'diarization' && model.active && model.installed) {
+    return { key: 'ready', label: 'In use', tone: 'success', detail: onDisk }
   }
   // Readiness from the running engine is the stronger signal: it can transcribe right now.
   if (model.active && engineReady) {
@@ -36,6 +49,12 @@ export function modelStatus(model, engines = {}) {
   }
   if (model.installed) return { key: 'downloaded', label: 'Downloaded', tone: 'neutral', detail: onDisk }
   return { key: 'not-downloaded', label: 'Not downloaded', tone: 'neutral', detail: model.diskMb ? `About ${model.diskMb >= 1000 ? `${model.diskMb / 1000} GB` : `${model.diskMb} MB`} to download.` : '' }
+}
+
+/** Speaker labels on this server: 'on', 'off' (no speaker model), or 'unknown' (offline, or an older server). */
+export function speakerLabelState(health) {
+  if (!health?.stt?.reachable || health.stt.diarization === undefined) return 'unknown'
+  return health.stt.diarization ? 'on' : 'off'
 }
 
 export function accuracyEvidence(model) {

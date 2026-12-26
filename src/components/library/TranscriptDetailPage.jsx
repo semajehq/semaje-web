@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle, ArrowLeft, BookMarked, Check, CheckCircle2, ClipboardList,
   Clock3, Copy, Cpu, Download, FileClock, Gauge, Highlighter, Link2, MessageSquareText,
@@ -436,7 +436,9 @@ export default function TranscriptDetailPage() {
                 <input value={speakerDrafts[speaker] || ''} placeholder="Name" onChange={event => setSpeakerDrafts(current => ({ ...current, [speaker]: event.target.value }))} />
                 <button onClick={() => renameSpeaker(speaker)} title="Save speaker name"><Check size={14} /></button>
               </div>
-            )) : <p className="text-xs muted">Run with speaker labels to identify turns.</p>}
+            )) : <p className="text-xs muted">{transcript.processing_meta?.diarization?.backend === 'none'
+              ? <>Nobody is labelled: the server had no working speaker model for this recording. <Link className="underline" to="/settings/models?engine=diarization">Speaker models</Link></>
+              : 'Transcribe with speaker labels on to see who said what.'}</p>}
           </section>
 
           <section>

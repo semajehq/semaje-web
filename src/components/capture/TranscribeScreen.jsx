@@ -1,4 +1,5 @@
 import { useContext, useEffect, useId, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { AppContext } from '../../context/AppContext'
 import TaskSelector from '../TaskSelector'
 import DropZone from '../DropZone'
@@ -11,6 +12,7 @@ import { useTranscribe } from '../../hooks/useTranscribe'
 import { useRealtimeTranscribe } from '../../hooks/useRealtimeTranscribe'
 import { findLanguage, useLanguageCatalog } from '../../hooks/useLanguageCatalog'
 import { languageAvailability } from '../../utils/serviceStatus'
+import { speakerLabelState } from '../../utils/modelState'
 import PageHead from '../ui/PageHead'
 
 const ENGINE_LABELS = { whisper: 'Whisper', omnilingual: 'Omnilingual', mms: 'MMS' }
@@ -53,6 +55,8 @@ export default function TranscribeScreen() {
   const blockedReason = uploadBlockedReason({
     serverState: server.state, selected, language, canAutoDetect, catalogLoaded: !!languages.catalog,
   })
+  const labelsWanted = task === 'diarization' || options.speakerLabels === true
+  const labelState = speakerLabelState(server.health)
   const speechWaiting = server.state === 'speech-offline'
 
   const live = {
@@ -109,6 +113,20 @@ export default function TranscribeScreen() {
                 <div className="stack">
                   <TaskSelector task={task} onTaskChange={changeTask} />
                   <OptionsBar task={task} options={options} onChange={setOptions} />
+                  {labelsWanted && labelState === 'off' && (
+                    <p className="field-hint is-warning">This server can't tell speakers apart yet, so the transcript won't say who is talking. <Link className="underline" to="/settings/models?engine=diarization">Download a speaker model</Link></p>
+                  )}
+                  {labelsWanted && labelState === 'on' && (
+                    <label className="field">
+                      <span className="field-label">How many people speak?</span>
+                      <select className="speaker-count" value={options.speakerCount || ''} disabled={loading}
+                        onChange={event => setOptions(prev => ({ ...prev, speakerCount: event.target.value ? Number(event.target.value) : undefined }))}>
+                        <option value="">Work it out</option>
+                        {Array.from({ length: 9 }, (_, i) => i + 2).map(n => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                      <span className="field-hint">Speaker labels are more reliable when you know the number.</span>
+                    </label>
+                  )}
                   {installed.length > 1 && (
                     <fieldset className="field">
                       <legend className="field-label">Speech engine</legend>
