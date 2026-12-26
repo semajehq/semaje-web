@@ -455,17 +455,19 @@ export async function getSttRuntime() {
   return json(await api('/api/admin/stt'))
 }
 
+/** Starts the download; progress is on the model's row (model.download). Older speech services answer when it is done. */
 export async function downloadSttModel(backend, model) {
   return json(await api('/api/admin/stt/models/download', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ backend, model }),
+    body: JSON.stringify({ backend, model, wait: false }),
   }))
 }
 
-export async function activateSttModel(backend, model) {
+/** use=false stops using a single-language model; its files stay. */
+export async function activateSttModel(backend, model, use = true) {
   return json(await api('/api/admin/stt/models/activate', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ backend, model }),
+    body: JSON.stringify({ backend, model, use }),
   }))
 }
 

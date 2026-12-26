@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { accuracyEvidence, modelStatus, speakerLabelState } from '../src/utils/modelState.js'
+import { accuracyEvidence, downloadPercent, modelGroups, modelStatus, speakerLabelState } from '../src/utils/modelState.js'
 
 // Shapes captured read-only from a running instance (/api/admin/stt and /api/health), 2026-12-22.
 const ctc = { backend: 'omnilingual', id: 'omniASR_CTC_300M_v2', family: 'omnilingual', active: true, installed: true, cachedBytes: 0, available: true, accuracy: 'good', diskMb: 1300 }
@@ -48,4 +48,15 @@ test('speaker labels: only a server that answers can be said to lack them', () =
   assert.equal(speakerLabelState({ stt: { reachable: true, diarization: { model: 'x' } } }), 'on')
   assert.equal(speakerLabelState({ stt: { reachable: true, diarization: null } }), 'off')
   for (const h of [null, { stt: { reachable: false, diarization: null } }, { stt: { reachable: true } }]) assert.equal(speakerLabelState(h), 'unknown')
+})
+
+test('single-language models: named by language, grouped after the general ones, and downloads show progress', () => {
+  const en = { backend: 'faster-whisper', family: 'whisper', id: 'base.en', language: 'eng', languageName: 'English', installed: true, active: true, available: true }
+  assert.equal(modelStatus(en, engines).label, 'In use for English')
+  assert.equal(modelStatus({ ...en, installed: false, active: false, download: { state: 'downloading' } }, engines).key, 'downloading')
+  assert.deepEqual(modelGroups([en, base]).map(g => g.title), ['Any language', 'English only'])
+  assert.deepEqual(modelGroups([ctc]).map(g => g.title), [''], 'one group needs no heading')
+  assert.equal(downloadPercent({ doneBytes: 50, totalBytes: 200 }), 25)
+  assert.equal(downloadPercent({ doneBytes: 201, totalBytes: 200 }), 99)
+  for (const d of [null, { doneBytes: null, totalBytes: null }]) assert.equal(downloadPercent(d), null)
 })

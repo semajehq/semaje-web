@@ -33,6 +33,13 @@ export function modelStatus(model, engines = {}) {
   if (model.available === false) {
     return { key: 'unavailable', label: 'Engine not installed', tone: 'muted', detail: 'This server does not have the engine software for this model.' }
   }
+  if (model.download?.state === 'downloading') {
+    return { key: 'downloading', label: 'Downloading', tone: 'neutral', detail: 'It carries on if you leave this page.' }
+  }
+  // A single-language model works next to the general one, for its language only.
+  if (model.language && model.active && model.installed) {
+    return { key: 'ready', label: `In use for ${model.languageName}`, tone: 'success', detail: onDisk }
+  }
   // Speaker models load for each recording, so there is no engine readiness to report.
   if (model.family === 'diarization' && model.active && model.installed) {
     return { key: 'ready', label: 'In use', tone: 'success', detail: onDisk }
@@ -49,6 +56,24 @@ export function modelStatus(model, engines = {}) {
   }
   if (model.installed) return { key: 'downloaded', label: 'Downloaded', tone: 'neutral', detail: onDisk }
   return { key: 'not-downloaded', label: 'Not downloaded', tone: 'neutral', detail: model.diskMb ? `About ${model.diskMb >= 1000 ? `${model.diskMb / 1000} GB` : `${model.diskMb} MB`} to download.` : '' }
+}
+
+/** Whole percent of a running download, or null when unknown. The total is approximate, so never 100 while running. */
+export function downloadPercent(download) {
+  if (!download?.totalBytes || download.doneBytes == null) return null
+  return Math.min(99, Math.floor((download.doneBytes / download.totalBytes) * 100))
+}
+
+/** Models under headings: general ones first, then one group per language. A single group has no heading. */
+export function modelGroups(models) {
+  const groups = new Map([['', { title: 'Any language', models: [] }]])
+  for (const m of models) {
+    const id = m.language || ''
+    if (!groups.has(id)) groups.set(id, { title: `${m.languageName} only`, models: [] })
+    groups.get(id).models.push(m)
+  }
+  const list = [...groups.entries()].map(([id, g]) => ({ id, ...g })).filter(g => g.models.length)
+  return list.length > 1 ? list : list.map(g => ({ ...g, title: '' }))
 }
 
 /** Speaker labels on this server: 'on', 'off' (no speaker model), or 'unknown' (offline, or an older server). */
