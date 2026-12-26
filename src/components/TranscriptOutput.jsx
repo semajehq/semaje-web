@@ -26,7 +26,7 @@ export default function TranscriptOutput({ transcript, status, error, loading, s
     <div className="rounded-lg border overflow-hidden" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
       {/* Header */}
       <div className="flex flex-wrap gap-2 items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'var(--border)' }}>
-        <span className="text-xs font-display font-bold uppercase tracking-widest flex items-center gap-2" style={{ color: 'var(--accent)' }}>
+        <span className="text-xs font-display font-bold flex items-center gap-2" style={{ color: 'var(--accent)' }}>
           <FileText size={13} aria-hidden="true" />
           Transcript
         </span>
@@ -34,12 +34,12 @@ export default function TranscriptOutput({ transcript, status, error, loading, s
         {transcript && (
           <div className="flex gap-2">
             <button onClick={handleCopy}
-              className="text-xs font-mono px-3 py-1.5 rounded-lg border transition-colors flex items-center gap-1.5"
+              className="text-xs px-3 py-1.5 rounded-lg border transition-colors flex items-center gap-1.5"
               style={{ borderColor: 'var(--border)', color: copied ? '#4ade80' : 'var(--muted)' }}>
               {copied ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
             </button>
             <button onClick={handleDownload}
-              className="text-xs font-mono px-3 py-1.5 rounded-lg border transition-colors flex items-center gap-1.5"
+              className="text-xs px-3 py-1.5 rounded-lg border transition-colors flex items-center gap-1.5"
               style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}>
               <Download size={12} /> .txt
             </button>
@@ -92,7 +92,7 @@ export default function TranscriptOutput({ transcript, status, error, loading, s
                   </div>
                 ),
                 thead: ({ children }) => <thead style={{ borderBottom: '1px solid var(--border)' }}>{children}</thead>,
-                th: ({ children }) => <th className="text-left px-3 py-2 font-display font-bold text-xs uppercase tracking-wider" style={{ color: 'var(--accent)' }}>{children}</th>,
+                th: ({ children }) => <th className="text-left px-3 py-2 font-display font-bold text-xs" style={{ color: 'var(--accent)' }}>{children}</th>,
                 td: ({ children }) => <td className="px-3 py-2 border-t text-xs" style={{ borderColor: 'var(--border)' }}>{children}</td>,
               }}
             >

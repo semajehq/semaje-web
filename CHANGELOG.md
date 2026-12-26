@@ -7,12 +7,17 @@ tag `vX.Y.Z`. CI publishes `ghcr.io/semajehq/semaje-web:X.Y.Z` from the tag.
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-26
+
 ### Changed
 - Every screen opens with the teal page head used on the public site, with headings in DM Sans (OFL, bundled, no
   outside font request). Page content lines up with it at one width. New tokens: `--field`, `--field-ink`, `--hot`,
   `--display`; semaje-site's tests keep both in step.
 - "Signal room" is now titled "Activity and logs", like its Settings link. The browser tab says "Semaje" and shows the
   brand mark.
+- Labels are readable: the old 8 to 11px monospace, upper-case labels are now the app's normal font in sentence case, at
+  12px or larger. Monospace is kept for real code, using the system font. `tests/e2e/labels.e2e.mjs` checks every
+  screen with data in it at laptop and phone width.
 
 ### Fixed
 - Opening a transcript no longer scrolls past its title; only a search hit (`?at=`) jumps to a moment.

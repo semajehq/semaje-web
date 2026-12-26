@@ -86,7 +86,7 @@ export default function ModelManagerPage() {
           ))}
         </div>
         {runtime && (
-          <div className="text-xs muted font-mono">
+          <div className="text-xs muted">
             whisper: {runtime.activeByFamily?.whisper?.backend || runtime.active.backend} / {runtime.activeByFamily?.whisper?.model || runtime.active.model}
             {runtime.activeByFamily?.omnilingual && <> · omnilingual: {runtime.activeByFamily.omnilingual.model}</>}
           </div>
@@ -129,7 +129,7 @@ export default function ModelManagerPage() {
                   </div>
                 </div>
                 <div className="model-accuracy" title={evidence.detail}>
-                  <span className="text-xs muted">{evidence.measured ? 'measured here' : 'accuracy'}</span>
+                  <span className="text-xs muted">{evidence.measured ? 'Measured here' : 'Accuracy'}</span>
                   <strong>{evidence.summary}</strong>
                   <span className="text-xs muted">{evidence.detail}</span>
                 </div>

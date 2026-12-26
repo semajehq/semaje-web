@@ -33,7 +33,7 @@ export default function Instructions() {
         onClick={() => setOpen(o => !o)}
         className="w-full flex items-center justify-between px-5 py-3.5 text-left transition-colors hover:bg-white/[0.02]"
       >
-        <span className="text-xs font-display font-bold uppercase tracking-widest flex items-center gap-2" style={{ color: 'var(--muted)' }}>
+        <span className="text-xs font-display font-bold flex items-center gap-2" style={{ color: 'var(--muted)' }}>
           <Info size={13} />
           How to use
         </span>
@@ -51,9 +51,9 @@ export default function Instructions() {
                 </div>
                 <div>
                   <p className="text-xs font-display font-bold mb-0.5">
-                    <span className="font-mono" style={{ color: 'var(--accent)' }}>{i + 1}.</span> {title}
+                    <span className="" style={{ color: 'var(--accent)' }}>{i + 1}.</span> {title}
                   </p>
-                  <p className="text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>
+                  <p className="text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
                     {description}
                   </p>
                 </div>
@@ -63,7 +63,7 @@ export default function Instructions() {
 
           <div className="mt-4 pt-3 border-t flex items-start gap-2" style={{ borderColor: 'var(--border)' }}>
             <KeyRound size={12} className="flex-shrink-0 mt-0.5" style={{ color: 'var(--muted)' }} />
-            <p className="text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
               <strong>Tip:</strong> In <em>Server mode</em>, model credentials stay on the backend. In <em>Direct mode</em>, your browser uses a local key for task formatting.
             </p>
           </div>

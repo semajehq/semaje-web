@@ -13,7 +13,7 @@ export default function OptionsBar({ task, options, onChange }) {
         <button
           key={key}
           onClick={() => toggle(key)}
-          className="px-3 py-1.5 rounded-lg text-xs font-mono border transition-all flex items-center gap-1.5"
+          className="px-3 py-1.5 rounded-lg text-xs border transition-all flex items-center gap-1.5"
           style={{
             borderColor: options[key] ? 'var(--accent)' : 'var(--border)',
             background: options[key] ? 'rgba(var(--accent-rgb),0.1)' : 'var(--surface)',

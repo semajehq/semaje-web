@@ -37,7 +37,7 @@ export default function LiveTranscription({ liveTranscribe, blockedReason = '' }
 
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'var(--border)' }}>
-        <span className="text-xs font-display font-bold uppercase tracking-widest flex items-center gap-2" style={{ color: 'var(--accent)' }}>
+        <span className="text-xs font-display font-bold flex items-center gap-2" style={{ color: 'var(--accent)' }}>
           <Mic size={13} aria-hidden="true" />
           Microphone
         </span>
@@ -45,7 +45,7 @@ export default function LiveTranscription({ liveTranscribe, blockedReason = '' }
           {isRecording && (
             <button
               onClick={stopRecording}
-              className="text-xs font-mono px-3 py-1.5 rounded-md border transition-colors flex items-center gap-1.5 hover:border-red-400/50"
+              className="text-xs px-3 py-1.5 rounded-md border transition-colors flex items-center gap-1.5 hover:border-red-400/50"
               style={{ borderColor: 'var(--border)', color: '#f87171' }}
             >
               <Square size={12} fill="#f87171" /> Stop
@@ -55,21 +55,21 @@ export default function LiveTranscription({ liveTranscribe, blockedReason = '' }
             <>
               <button
                 onClick={handleCopy}
-                className="text-xs font-mono px-3 py-1.5 rounded-xl border transition-colors flex items-center gap-1.5"
+                className="text-xs px-3 py-1.5 rounded-xl border transition-colors flex items-center gap-1.5"
                 style={{ borderColor: 'var(--border)', color: copied ? '#4ade80' : 'var(--muted)' }}
               >
                 {copied ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
               </button>
               <button
                 onClick={handleDownload}
-                className="text-xs font-mono px-3 py-1.5 rounded-xl border transition-colors flex items-center gap-1.5"
+                className="text-xs px-3 py-1.5 rounded-xl border transition-colors flex items-center gap-1.5"
                 style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
               >
                 <Download size={12} /> .txt
               </button>
               <button
                 onClick={clearSegments}
-                className="text-xs font-mono px-3 py-1.5 rounded-md border transition-colors flex items-center gap-1.5 hover:border-red-400/30"
+                className="text-xs px-3 py-1.5 rounded-md border transition-colors flex items-center gap-1.5 hover:border-red-400/30"
                 style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
               >
                 <Trash2 size={12} /> Clear
@@ -83,7 +83,7 @@ export default function LiveTranscription({ liveTranscribe, blockedReason = '' }
       {liveTranscribe.savedId && (
         <div className="flex items-center gap-3 px-5 py-2.5 border-b" style={{ borderColor: 'var(--border)', background: 'rgba(var(--accent-rgb),0.08)' }}>
           <span className="w-2 h-2 rounded-full" style={{ background: 'var(--success)' }} />
-          <span className="text-xs font-mono" style={{ color: 'var(--muted)' }}>
+          <span className="text-xs" style={{ color: 'var(--muted)' }}>
             Saved to your Library
           </span>
         </div>
@@ -93,9 +93,9 @@ export default function LiveTranscription({ liveTranscribe, blockedReason = '' }
       {isRecording && (
         <div className="flex items-center gap-3 px-5 py-2.5 border-b" style={{ borderColor: 'var(--border)', background: 'rgba(248,113,113,0.04)' }}>
           <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse flex-shrink-0" />
-          <span className="text-xs font-mono" style={{ color: 'var(--muted)' }}>Recording…</span>
+          <span className="text-xs" style={{ color: 'var(--muted)' }}>Recording…</span>
           {isProcessing && (
-            <span className="flex items-center gap-1.5 text-xs font-mono ml-auto" style={{ color: 'var(--muted)' }}>
+            <span className="flex items-center gap-1.5 text-xs ml-auto" style={{ color: 'var(--muted)' }}>
               <Loader2 size={11} className="animate-spin" style={{ color: 'var(--accent)' }} />
               Processing chunk…
             </span>
@@ -148,19 +148,19 @@ export default function LiveTranscription({ liveTranscribe, blockedReason = '' }
               {i > 0 && <div className="border-t mb-3" style={{ borderColor: 'var(--border)', opacity: 0.3 }} />}
               <div className="flex gap-3 items-start">
                 <span
-                  className="text-[10px] font-mono flex-shrink-0 pt-0.5"
+                  className="text-xs flex-shrink-0 pt-0.5"
                   style={{ color: 'var(--muted)' }}
                 >
                   {seg.timestamp}
                 </span>
                 {seg.status === 'processing' && (
-                  <span className="flex items-center gap-1.5 text-xs font-mono italic" style={{ color: 'var(--muted)' }}>
+                  <span className="flex items-center gap-1.5 text-xs italic" style={{ color: 'var(--muted)' }}>
                     <Loader2 size={11} className="animate-spin" style={{ color: 'var(--accent)' }} />
                     transcribing…
                   </span>
                 )}
                 {seg.status === 'error' && (
-                  <span className="flex items-center gap-1.5 text-xs font-mono" style={{ color: '#f87171' }}>
+                  <span className="flex items-center gap-1.5 text-xs" style={{ color: '#f87171' }}>
                     <AlertTriangle size={11} />
                     {seg.text}
                   </span>
@@ -180,7 +180,7 @@ export default function LiveTranscription({ liveTranscribe, blockedReason = '' }
               <button
                 onClick={handleStart}
                 disabled={!!blockedReason}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-mono border transition-all"
+                className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs border transition-all"
                 style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
               >
                 <Mic size={12} /> Record again
